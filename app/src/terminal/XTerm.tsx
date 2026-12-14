@@ -11,7 +11,7 @@ import { errorMessage } from "../state/errors";
 import { clampFontSize, useSettings } from "../state/settings";
 import { matchShortcut } from "../state/shortcuts";
 import { chunkText } from "./chunk";
-import { terminalFontFamily } from "./font";
+import { TERMINAL_FONT_WEIGHTS, terminalFontFamily } from "./font";
 import { OSC52, osc52Text } from "./osc52";
 import { onThemeChange, terminalTheme } from "./theme";
 
@@ -66,8 +66,9 @@ export function XTerm(props: Props) {
   const { settings, terminalFont } = useSettings();
   const fontFamily = terminalFontFamily(terminalFont);
   const fontSize = clampFontSize(settings.terminalFontSize);
-  const fontRef = useRef({ fontFamily, fontSize });
-  fontRef.current = { fontFamily, fontSize };
+  const fontWeight = TERMINAL_FONT_WEIGHTS[settings.terminalFontWeight];
+  const fontRef = useRef({ fontFamily, fontSize, fontWeight });
+  fontRef.current = { fontFamily, fontSize, fontWeight };
 
   useEffect(() => {
     const { workspaceId, kind, launchKey, source } = propsRef.current;
@@ -211,12 +212,11 @@ export function XTerm(props: Props) {
   }, []);
 
   useEffect(() => {
-    const term = termRef.current;
-    if (!term || (term.options.fontFamily === fontFamily && term.options.fontSize === fontSize)) return;
-    term.options.fontFamily = fontFamily;
-    term.options.fontSize = fontSize;
+    const options = termRef.current?.options;
+    if (!options || (options.fontFamily === fontFamily && options.fontSize === fontSize && options.fontWeight === fontWeight)) return;
+    Object.assign(options, { fontFamily, fontSize, fontWeight });
     if (mountRef.current && mountRef.current.clientWidth > 0) fitRef.current?.fit();
-  }, [fontFamily, fontSize]);
+  }, [fontFamily, fontSize, fontWeight]);
 
   useEffect(() => {
     const term = termRef.current;

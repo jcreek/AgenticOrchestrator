@@ -76,6 +76,17 @@ pub struct Settings {
     pub terminal_font_size: u32,
     pub editor_font_size: u32,
     pub theme: Theme,
+    pub terminal_font_weight: FontWeight,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FontWeight {
+    #[default]
+    Normal,
+    Medium,
+    SemiBold,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +165,7 @@ impl Default for Settings {
             terminal_font_size: DEFAULT_FONT_SIZE,
             editor_font_size: DEFAULT_FONT_SIZE,
             theme: Theme::default(),
+            terminal_font_weight: FontWeight::default(),
         }
     }
 }

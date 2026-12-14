@@ -227,6 +227,8 @@ export type FileContent = {
 
 export type FileKind = "added" | "modified" | "deleted" | "renamed" | "untracked" | "conflicted";
 
+export type FontWeight = "normal" | "medium" | "semiBold";
+
 export type LayoutMode = "terminal" | "both" | "ide";
 
 export type QuitRequested = null;
@@ -260,6 +262,7 @@ export type Settings_Deserialize = {
 	terminalFontSize?: number,
 	editorFontSize?: number,
 	theme?: Theme,
+	terminalFontWeight?: FontWeight,
 };
 
 export type Settings_Serialize = {
@@ -279,6 +282,7 @@ export type Settings_Serialize = {
 	terminalFontSize: number,
 	editorFontSize: number,
 	theme: Theme,
+	terminalFontWeight: FontWeight,
 };
 
 /**
