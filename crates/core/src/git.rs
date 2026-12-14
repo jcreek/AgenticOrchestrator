@@ -76,6 +76,7 @@ pub struct ChangedFile {
 pub struct Branches {
     pub current: Option<String>,
     pub local: Vec<String>,
+    pub remote: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -623,14 +624,22 @@ pub fn parse_numstat(raw: &str) -> Result<HashMap<String, (u32, u32)>, GitError>
 }
 
 pub fn list_branches(root: &Path) -> Result<Branches, GitError> {
-    let raw = git(
-        root,
-        &["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"],
-    )?;
     Ok(Branches {
         current: current_branch(root)?,
-        local: text(&raw).lines().map(str::to_owned).collect(),
+        local: branch_names(root, "refs/heads")?,
+        remote: branch_names(root, "refs/remotes")?
+            .into_iter()
+            .filter(|name| !name.ends_with("/HEAD"))
+            .collect(),
     })
+}
+
+fn branch_names(root: &Path, namespace: &str) -> Result<Vec<String>, GitError> {
+    let raw = git(
+        root,
+        &["for-each-ref", "--format=%(refname:lstrip=2)", namespace],
+    )?;
+    Ok(text(&raw).lines().map(str::to_owned).collect())
 }
 
 /// Git paths use slash separators; a backslash is a literal filename character on Unix.
@@ -771,6 +780,20 @@ mod tests {
         let branches = list_branches(dir.path()).expect("branches");
         assert_eq!(branches.current.as_deref(), Some("main"));
         assert_eq!(branches.local, vec!["feature/x", "main"]);
+        assert!(branches.remote.is_empty());
+    }
+
+    #[test]
+    fn lists_remote_branches_without_the_remote_head() {
+        let dir = tempdir().expect("tempdir");
+        let origin = tempdir().expect("tempdir");
+        init_repo(dir.path());
+        commit_file(dir.path(), "a.txt", "a");
+        add_origin(dir.path(), origin.path());
+        sh(dir.path(), &["push", "-q", "origin", "main"]);
+        sh(dir.path(), &["remote", "set-head", "origin", "main"]);
+        let branches = list_branches(dir.path()).expect("branches");
+        assert_eq!(branches.remote, vec!["origin/main"]);
     }
 
     #[test]

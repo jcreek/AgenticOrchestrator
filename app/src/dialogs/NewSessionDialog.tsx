@@ -87,7 +87,7 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
     if (branches) setBase(pickDefaultBase(branches, defaultBase));
   }, [branches, defaultBase]);
 
-  const baseOptions = [...new Set([base, defaultBase, ...(branches?.local ?? [])].filter((name): name is string => !!name))];
+  const baseOptions = [...new Set([base, defaultBase, ...(branches?.local ?? []), ...(branches?.remote ?? [])].filter((name): name is string => !!name))];
 
   const validation = (() => {
     if (!trimmedRepo) return { field: "repo", message: "Choose a repository folder." };

@@ -143,11 +143,13 @@ export type Branches = Branches_Serialize | Branches_Deserialize;
 export type Branches_Deserialize = {
 	current?: string | null,
 	local: string[],
+	remote: string[],
 };
 
 export type Branches_Serialize = {
 	current: string | null,
 	local: string[],
+	remote: string[],
 };
 
 /**  `added` and `removed` count lines against HEAD; they are `None` for untracked and binary files. */
