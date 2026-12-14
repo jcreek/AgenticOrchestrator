@@ -78,9 +78,9 @@ export const SessionView = memo(function SessionView(props: Props) {
     onLayout(layout);
     setDragShare(null);
   };
-  const openFolder = () => {
+  const openWith = (open: Promise<unknown>) => {
     setFolderError(null);
-    commands.openInFileManager(id).catch((caught: unknown) => setFolderError(toAppError(caught)));
+    open.catch((caught: unknown) => setFolderError(toAppError(caught)));
   };
   const onSeparatorKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const shrink = layout.stacked ? "ArrowUp" : "ArrowLeft";
@@ -103,8 +103,11 @@ export const SessionView = memo(function SessionView(props: Props) {
           {workspace.path}
         </span>
         {summary && <span className="session-kind">{KIND_LABEL[summary.kind]}</span>}
-        <button type="button" className="btn-plain" onClick={openFolder}>
+        <button type="button" className="btn-plain" onClick={() => openWith(commands.openInFileManager(id))}>
           Show in {FILE_MANAGER}
+        </button>
+        <button type="button" className="btn-plain" onClick={() => openWith(commands.openInVscode(id, null, null))}>
+          Open in VS Code
         </button>
         {folderError && (
           <span className="field-error" role="alert" title={folderError.message}>
