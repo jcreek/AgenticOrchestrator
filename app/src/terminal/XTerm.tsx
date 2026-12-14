@@ -55,6 +55,8 @@ function copy(term: Terminal): void {
   navigator.clipboard.writeText(term.getSelection()).then(() => term.clearSelection(), () => undefined);
 }
 
+const WCAG_AA_TEXT_CONTRAST = 4.5;
+
 export function XTerm(props: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -76,6 +78,7 @@ export function XTerm(props: Props) {
       lineHeight: 1.5,
       allowProposedApi: true,
       scrollback: 10_000,
+      minimumContrastRatio: WCAG_AA_TEXT_CONTRAST,
       theme: terminalTheme(),
       linkHandler: { activate: () => undefined },
     });

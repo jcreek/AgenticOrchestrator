@@ -31,7 +31,7 @@ function applyTheme() {
     rules: [],
     colors: {
       "editor.background": color("--color-terminal"),
-      "editor.foreground": color("--color-text"),
+      "editor.foreground": color("--terminal-text"),
       "editorLineNumber.foreground": color("--color-text-muted"),
       "editorLineNumber.activeForeground": color("--color-text"),
       "editor.selectionBackground": color("--color-selected"),
