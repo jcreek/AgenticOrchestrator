@@ -259,6 +259,7 @@ export type Settings_Deserialize = {
 	terminalFont?: string,
 	terminalFontSize?: number,
 	editorFontSize?: number,
+	theme?: Theme,
 };
 
 export type Settings_Serialize = {
@@ -277,6 +278,7 @@ export type Settings_Serialize = {
 	terminalFont: string,
 	terminalFontSize: number,
 	editorFontSize: number,
+	theme: Theme,
 };
 
 /**
@@ -329,6 +331,8 @@ export type TerminalInfo_Serialize = {
 };
 
 export type TerminalKind = "claude" | "shell";
+
+export type Theme = "system" | "light" | "dark";
 
 export type ToolCheck = {
 	claude: boolean,

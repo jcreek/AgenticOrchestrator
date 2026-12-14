@@ -128,7 +128,7 @@ pub fn run() {
             let (poll_wake, woken) = std::sync::mpsc::sync_channel(1);
             app.manage(Ctx::load(app.handle(), poll_wake));
             if let Ok(saved) = app.state::<Ctx>().state() {
-                state::apply_zoom(app.handle(), &saved.settings);
+                state::apply_appearance(app.handle(), &saved.settings);
             }
             status::start_poller(app.handle().clone(), woken);
             #[cfg(windows)]

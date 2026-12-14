@@ -9,6 +9,16 @@ When("I open Settings", async function () {
   await click(this, "$.pageButton('Settings')", "the Settings button");
 });
 
+When("I set the theme to {string}", async function (theme) {
+  await this.app.invoke("update_settings", { settings: { ...this.readState().settings, theme } });
+});
+
+Then("the app is shown in {string} colours", async function (theme) {
+  await until(`the page to use the ${theme} colour scheme`, () =>
+    find(this, `window.matchMedia('(prefers-color-scheme: ${theme})').matches`),
+  );
+});
+
 Then("Settings shows the app version", async function () {
   const expected = `Version ${appVersion()}`;
   await until(`Settings to show "${expected}"`, async () => {

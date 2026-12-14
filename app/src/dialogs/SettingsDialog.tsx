@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
-import type { DiffLayout, LayoutMode, Settings_Serialize, Update, WhereToRun } from "../bindings";
+import type { DiffLayout, LayoutMode, Settings_Serialize, Theme, Update, WhereToRun } from "../bindings";
 import { clampFontSize, FONT_SIZES } from "../state/settings";
 import { Dialog } from "./Dialog";
 
@@ -33,6 +33,7 @@ function FontSizeField({ id, label, value, onChange }: { id: string; label: stri
 
 export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: Props) {
   const [zoomPercent, setZoomPercent] = useState(settings.zoomPercent);
+  const [theme, setTheme] = useState(settings.theme);
   const [terminalFont, setTerminalFont] = useState(settings.terminalFont);
   const [terminalFontSize, setTerminalFontSize] = useState(clampFontSize(settings.terminalFontSize));
   const [editorFontSize, setEditorFontSize] = useState(clampFontSize(settings.editorFontSize));
@@ -46,7 +47,7 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
   }, []);
 
   const save = () => {
-    onSave({ zoomPercent, terminalFont: terminalFont.trim(), terminalFontSize, editorFontSize, defaultLayout, defaultWhere, diffLayout });
+    onSave({ zoomPercent, theme, terminalFont: terminalFont.trim(), terminalFontSize, editorFontSize, defaultLayout, defaultWhere, diffLayout });
     onClose();
   };
 
@@ -83,6 +84,14 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
               {percent}%
             </option>
           ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="st-theme">Theme</label>
+        <select id="st-theme" className="select" value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+          <option value="system">Match the system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </div>
       <FontSizeField id="st-terminal-size" label="Terminal text size" value={terminalFontSize} onChange={setTerminalFontSize} />

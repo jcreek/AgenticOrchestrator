@@ -3,7 +3,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use orchestrator_core::state::{self, AppState, Settings, Workspace};
+use orchestrator_core::state::{self, AppState, Settings, Theme, Workspace};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -202,15 +202,20 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> AppResult<Se
             state.settings = settings;
             Ok(state.settings.clone())
         })?;
-        apply_zoom(&app, &saved);
+        apply_appearance(&app, &saved);
         Ok(saved)
     })
     .await
 }
 
-pub fn apply_zoom(app: &AppHandle, settings: &Settings) {
+pub fn apply_appearance(app: &AppHandle, settings: &Settings) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_zoom(settings.zoom_factor());
+        let _ = window.set_theme(match settings.theme {
+            Theme::System => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        });
     }
 }
 

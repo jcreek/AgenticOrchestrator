@@ -75,6 +75,17 @@ pub struct Settings {
     pub terminal_font: String,
     pub terminal_font_size: u32,
     pub editor_font_size: u32,
+    pub theme: Theme,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +153,7 @@ impl Default for Settings {
             terminal_font: String::new(),
             terminal_font_size: DEFAULT_FONT_SIZE,
             editor_font_size: DEFAULT_FONT_SIZE,
+            theme: Theme::default(),
         }
     }
 }
