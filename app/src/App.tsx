@@ -38,6 +38,7 @@ import { presentMissingFolder, presentStatus } from "./state/status";
 import { batchReducer, initialBatch, stickyToasts } from "./state/toasts";
 import "./App.css";
 
+const UPDATE_CHECK_MS = 6 * 60 * 60_000;
 const SNOOZE_MS = 10 * 60_000;
 const SESSION_HINTS = shortcutHints("Ctrl+J next needing you · Ctrl+1–9 tab · Ctrl+0 overview · Ctrl+\\ layout");
 const OVERVIEW_HINTS = shortcutHints("Arrows move · Enter open tab · Ctrl+J next needing you · Ctrl+1–9 tab · Ctrl+W close session · Ctrl+N new");
@@ -134,11 +135,14 @@ export default function App() {
     void load();
     commands.checkTools().then(setTools, () => undefined);
     commands.detectNerdFont().then(setNerdFont, () => undefined);
-    commands.checkForUpdate().then(setUpdate, () => undefined);
+    const checkForUpdate = () => commands.checkForUpdate().then(setUpdate, () => undefined);
+    void checkForUpdate();
+    const updateTimer = window.setInterval(checkForUpdate, UPDATE_CHECK_MS);
     commands.getStatuses().then(setStatuses, () => undefined);
     const unlisten = events.statusChanged.listen((event) => setStatuses(event.payload));
     return () => {
       cancelled = true;
+      window.clearInterval(updateTimer);
       unlisten.then((stop) => stop(), () => undefined);
     };
   }, [adopt]);
@@ -422,7 +426,7 @@ export default function App() {
         onReorder={reorder}
         onNewSession={() => setDialog({ type: "new" })}
         onSettings={() => setDialog({ type: "settings" })}
-        updateAvailable={update !== null}
+        update={update}
       />
       {missingTools.length > 0 && !toolsDismissed && (
         <div className="banner banner-warning" role="alert">

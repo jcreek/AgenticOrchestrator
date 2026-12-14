@@ -1,6 +1,8 @@
 import { platform } from "../state/platform";
 import { shortcutHints } from "../state/shortcuts";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Update } from "../bindings";
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SessionTab } from "../state/model";
 import type { TabGroup } from "../state/order";
@@ -22,7 +24,7 @@ interface Props {
   onReorder: (draggedId: string, targetId: string) => void;
   onNewSession: () => void;
   onSettings: () => void;
-  updateAvailable?: boolean;
+  update?: Update | null;
 }
 
 interface TabDrag {
@@ -60,7 +62,7 @@ function OverviewIcon() {
   );
 }
 
-export function TitleBar({ groups, activeId, needYou, now, showTabs = true, inert = false, onOverview, onSelect, onReorder, onNewSession, onSettings, updateAvailable = false }: Props) {
+export function TitleBar({ groups, activeId, needYou, now, showTabs = true, inert = false, onOverview, onSelect, onReorder, onNewSession, onSettings, update = null }: Props) {
   const stripRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<StripView>(NO_OVERFLOW);
   const pressed = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -231,16 +233,20 @@ export function TitleBar({ groups, activeId, needYou, now, showTabs = true, iner
             type="button"
             className="new-session settings-button"
             inert={inert}
-            aria-label={updateAvailable ? "Settings, update available" : "Settings"}
-            title={updateAvailable ? "Settings (update available)" : "Settings"}
+            aria-label="Settings"
+            title="Settings"
             onClick={onSettings}
           >
-            {updateAvailable && <span className="update-dot" aria-hidden="true" />}
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
               <circle cx="8" cy="8" r="2.5" />
               <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
             </svg>
           </button>
+          {update && (
+            <button type="button" className="update-link" inert={inert} title="Open the download page" onClick={() => void openUrl(update.url)}>
+              {update.version} available
+            </button>
+          )}
         </>
       )}
       <span className="title-bar-space" data-tauri-drag-region />

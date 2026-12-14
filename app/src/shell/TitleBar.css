@@ -139,14 +139,17 @@
   position: relative;
 }
 
-.update-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-accent);
+.update-link {
+  flex: none;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .tab {
