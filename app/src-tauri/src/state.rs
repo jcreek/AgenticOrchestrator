@@ -214,7 +214,7 @@ pub fn apply_appearance(app: &AppHandle, settings: &Settings) {
         let _ = window.set_theme(match settings.theme {
             Theme::System => None,
             Theme::Light => Some(tauri::Theme::Light),
-            Theme::Dark => Some(tauri::Theme::Dark),
+            Theme::Dark | Theme::Black => Some(tauri::Theme::Dark),
         });
     }
 }

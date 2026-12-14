@@ -31,5 +31,10 @@ export function terminalTheme(): ITheme {
 export function onThemeChange(listener: () => void): () => void {
   const query = window.matchMedia("(prefers-color-scheme: light)");
   query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+  const chosen = new MutationObserver(listener);
+  chosen.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => {
+    query.removeEventListener("change", listener);
+    chosen.disconnect();
+  };
 }

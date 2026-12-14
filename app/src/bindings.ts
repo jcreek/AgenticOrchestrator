@@ -337,7 +337,9 @@ export type TerminalInfo_Serialize = {
 
 export type TerminalKind = "claude" | "shell";
 
-export type Theme = "system" | "light" | "dark";
+export type Theme = "system" | "light" | "dark" | 
+/**  Dark, with a near-black terminal and editor. */
+"black";
 
 export type ToolCheck = {
 	claude: boolean,

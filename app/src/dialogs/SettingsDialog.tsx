@@ -93,6 +93,7 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
           <option value="system">Match the system</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
+          <option value="black">Black</option>
         </select>
       </div>
       <FontSizeField id="st-terminal-size" label="Terminal text size" value={terminalFontSize} onChange={setTerminalFontSize} />

@@ -14,6 +14,7 @@ import "monaco-editor/languages/definitions/xml/register";
 import "monaco-editor/languages/definitions/sql/register";
 import "monaco-editor/languages/definitions/powershell/register";
 import "monaco-editor/languages/definitions/shell/register";
+import { onThemeChange } from "../terminal/theme";
 import { cssColorToHex } from "./view";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
@@ -53,7 +54,7 @@ function applyTheme() {
 }
 
 applyTheme();
-lightScheme.addEventListener("change", applyTheme);
+onThemeChange(applyTheme);
 
 export const sharedOptions = {
   fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(),

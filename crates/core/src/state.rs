@@ -97,6 +97,8 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    /// Dark, with a near-black terminal and editor.
+    Black,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

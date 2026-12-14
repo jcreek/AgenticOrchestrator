@@ -125,6 +125,11 @@
   }
 }
 
+:root[data-theme="black"] {
+  --color-terminal: #0e1013;
+  --terminal-text: #e8eaee;
+}
+
 html,
 body,
 #root {

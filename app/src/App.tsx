@@ -151,6 +151,11 @@ export default function App() {
     statuses,
   );
 
+  const theme = settings?.theme;
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
   useEffect(() => {
     commands.setViewedWorkspace(focused ? activeId : null).catch(() => undefined);
   }, [activeId, focused]);
