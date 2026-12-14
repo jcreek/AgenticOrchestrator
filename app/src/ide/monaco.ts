@@ -57,8 +57,6 @@ lightScheme.addEventListener("change", applyTheme);
 
 export const sharedOptions = {
   fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(),
-  fontSize: 12,
-  lineHeight: 18,
   minimap: { enabled: false },
   links: false,
   automaticLayout: true,

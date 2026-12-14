@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor";
 import { type AppError, commands } from "../bindings";
 import { describeError, toAppError } from "./errors";
-import { useSettings } from "../state/settings";
+import { editorFontOptions, useSettings } from "../state/settings";
 import { type MonacoModule, usePoll } from "./hooks";
 import { Message } from "./parts";
 import { languageFor } from "./view";
@@ -37,7 +37,9 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
   const [diskTick, setDiskTick] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
   const [empty, setEmpty] = useState(false);
-  const sideBySide = useSettings().settings.diffLayout === "sideBySide";
+  const { settings } = useSettings();
+  const sideBySide = settings.diffLayout === "sideBySide";
+  const { fontSize, lineHeight } = editorFontOptions(settings.editorFontSize);
 
   useEffect(() => {
     const { monaco, sharedOptions } = m;
@@ -64,8 +66,8 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
   }, [m, path]);
 
   useEffect(() => {
-    editorRef.current?.updateOptions({ renderSideBySide: sideBySide });
-  }, [sideBySide, m, path]);
+    editorRef.current?.updateOptions({ renderSideBySide: sideBySide, fontSize, lineHeight });
+  }, [sideBySide, fontSize, lineHeight, m, path]);
 
   useEffect(() => {
     let live = true;

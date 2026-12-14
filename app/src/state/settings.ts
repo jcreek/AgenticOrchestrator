@@ -8,6 +8,20 @@ export interface SettingsAccess {
   update: (changes: Partial<Settings_Serialize>) => void;
 }
 
+export const FONT_SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24];
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 32;
+const LINE_HEIGHT_RATIO = 1.5;
+
+export function clampFontSize(size: number): number {
+  return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size) || MIN_FONT_SIZE));
+}
+
+export function editorFontOptions(size: number): { fontSize: number; lineHeight: number } {
+  const fontSize = clampFontSize(size);
+  return { fontSize, lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO) };
+}
+
 export const SettingsContext = createContext<SettingsAccess | null>(null);
 
 export function useSettings(): SettingsAccess {

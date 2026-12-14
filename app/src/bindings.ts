@@ -257,6 +257,8 @@ export type Settings_Deserialize = {
 	changesLayout?: ChangesLayout,
 	/**  Font family tried before the built-in terminal fonts; empty for none. */
 	terminalFont?: string,
+	terminalFontSize?: number,
+	editorFontSize?: number,
 };
 
 export type Settings_Serialize = {
@@ -273,6 +275,8 @@ export type Settings_Serialize = {
 	changesLayout: ChangesLayout,
 	/**  Font family tried before the built-in terminal fonts; empty for none. */
 	terminalFont: string,
+	terminalFontSize: number,
+	editorFontSize: number,
 };
 
 /**

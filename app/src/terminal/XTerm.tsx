@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import { commands, events, type TerminalInfo_Serialize, type TerminalKind } from "../bindings";
 import type { ClaudeSource } from "../state/model";
 import { errorMessage } from "../state/errors";
-import { useSettings } from "../state/settings";
+import { clampFontSize, useSettings } from "../state/settings";
 import { matchShortcut } from "../state/shortcuts";
 import { chunkText } from "./chunk";
 import { terminalFontFamily } from "./font";
@@ -61,17 +61,18 @@ export function XTerm(props: Props) {
   const fitRef = useRef<FitAddon | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
-  const fontFamily = terminalFontFamily(useSettings().terminalFont);
-  const fontFamilyRef = useRef(fontFamily);
-  fontFamilyRef.current = fontFamily;
+  const { settings, terminalFont } = useSettings();
+  const fontFamily = terminalFontFamily(terminalFont);
+  const fontSize = clampFontSize(settings.terminalFontSize);
+  const fontRef = useRef({ fontFamily, fontSize });
+  fontRef.current = { fontFamily, fontSize };
 
   useEffect(() => {
     const { workspaceId, kind, launchKey, source } = propsRef.current;
     const mount = mountRef.current;
     if (!mount) return;
     const term = new Terminal({
-      fontFamily: fontFamilyRef.current,
-      fontSize: 12,
+      ...fontRef.current,
       lineHeight: 1.5,
       allowProposedApi: true,
       scrollback: 10_000,
@@ -208,10 +209,11 @@ export function XTerm(props: Props) {
 
   useEffect(() => {
     const term = termRef.current;
-    if (!term || term.options.fontFamily === fontFamily) return;
+    if (!term || (term.options.fontFamily === fontFamily && term.options.fontSize === fontSize)) return;
     term.options.fontFamily = fontFamily;
+    term.options.fontSize = fontSize;
     if (mountRef.current && mountRef.current.clientWidth > 0) fitRef.current?.fit();
-  }, [fontFamily]);
+  }, [fontFamily, fontSize]);
 
   useEffect(() => {
     const term = termRef.current;

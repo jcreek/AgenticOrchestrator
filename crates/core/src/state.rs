@@ -73,6 +73,8 @@ pub struct Settings {
     pub changes_layout: ChangesLayout,
     /// Font family tried before the built-in terminal fonts; empty for none.
     pub terminal_font: String,
+    pub terminal_font_size: u32,
+    pub editor_font_size: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +117,7 @@ pub enum ChangesLayout {
 const DEFAULT_ZOOM_PERCENT: u32 = 100;
 const MIN_ZOOM_PERCENT: u32 = 50;
 const MAX_ZOOM_PERCENT: u32 = 200;
+const DEFAULT_FONT_SIZE: u32 = 12;
 
 impl Settings {
     pub fn zoom_factor(&self) -> f64 {
@@ -137,6 +140,8 @@ impl Default for Settings {
             diff_layout: DiffLayout::default(),
             changes_layout: ChangesLayout::default(),
             terminal_font: String::new(),
+            terminal_font_size: DEFAULT_FONT_SIZE,
+            editor_font_size: DEFAULT_FONT_SIZE,
         }
     }
 }
@@ -362,6 +367,8 @@ mod tests {
         assert_eq!(state.settings.shell_program, Settings::default().shell_program);
         assert_eq!(state.settings.shell_args, ["-NoLogo"]);
         assert_eq!(state.settings.zoom_percent, 100);
+        assert_eq!(state.settings.terminal_font_size, 12);
+        assert_eq!(state.settings.editor_font_size, 12);
         assert_eq!(state.settings.default_layout, LayoutMode::Both);
         assert_eq!(state.settings.default_where, WhereToRun::Worktree);
         assert_eq!(state.settings.diff_layout, DiffLayout::SideBySide);

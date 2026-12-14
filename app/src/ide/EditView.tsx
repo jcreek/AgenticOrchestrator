@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type * as Monaco from "monaco-editor/editor";
 import { commands } from "../bindings";
+import { editorFontOptions, useSettings } from "../state/settings";
 import { canSave, diskDecision, editorReducer, initialDoc } from "./editorState";
 import { describeError, toAppError } from "./errors";
 import { type MonacoModule, usePoll } from "./hooks";
@@ -19,6 +20,7 @@ export function EditView({ m, workspaceId, path, visible, onDirty, onCursorLine,
   onSaved: () => void;
   onOpenInVscode: () => void;
 }) {
+  const { fontSize, lineHeight } = editorFontOptions(useSettings().settings.editorFontSize);
   const [doc, dispatch] = useReducer(editorReducer, initialDoc);
   const docRef = useRef(doc);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -103,6 +105,10 @@ export function EditView({ m, workspaceId, path, visible, onDirty, onCursorLine,
       editorRef.current = null;
     };
   }, [m, path, load]);
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({ fontSize, lineHeight });
+  }, [fontSize, lineHeight, m, path, load]);
 
   const pollVersion = useCallback(async () => {
     if (docRef.current.phase !== "ready") return;
