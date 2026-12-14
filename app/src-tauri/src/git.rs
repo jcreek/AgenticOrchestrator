@@ -158,6 +158,12 @@ pub async fn git_unstage(app: AppHandle, workspace_id: String, paths: Vec<String
 
 #[tauri::command]
 #[specta::specta]
+pub async fn git_discard(app: AppHandle, workspace_id: String, paths: Vec<String>) -> AppResult<()> {
+    in_repo(&app, &workspace_id, move |root| git::discard(&root, &paths)).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn git_stage_all(app: AppHandle, workspace_id: String) -> AppResult<()> {
     in_repo(&app, &workspace_id, |root| git::stage_all(&root)).await
 }

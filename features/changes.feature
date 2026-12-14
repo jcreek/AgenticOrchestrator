@@ -139,3 +139,35 @@ Feature: Reading and editing changes
     And I commit with the message "Update notes"
     Then I am told "Committed."
     And the last commit of "alpha" is "Update notes"
+
+  @core
+  Scenario: Discarding changes puts files back to the last commit and deletes new ones
+    Given a repository "alpha" with "edit.txt" of 3 lines and "gone.txt" of 2 lines committed
+    When 2 lines are added to "edit.txt" and 1 is removed
+    And "gone.txt" is deleted
+    And "scratch.txt" is created and not staged
+    And I discard "edit.txt" and "scratch.txt" in "alpha"
+    Then the changes list of "alpha" is:
+      | file     | change  | added | removed |
+      | gone.txt | Deleted | 0     | 2       |
+
+  @core
+  Scenario: A discard never deletes through a link out of the workspace
+    Given a repository "alpha" with a junction "linked" to a folder outside it
+    And the folder outside holds "keep.txt"
+    When I discard "linked/keep.txt" and "linked" in "alpha"
+    Then the folder outside still holds "keep.txt"
+
+  @ui
+  Scenario: Discarding a folder of changes after confirming
+    Given a session open in repository "alpha"
+    And "notes.txt" in "alpha" gains 2 lines
+    And "docs/guide.txt" is created in "alpha"
+    And I look at the changes in "alpha"
+    When I discard the changes in the "docs" folder
+    Then I am asked to confirm discarding "docs/guide.txt"
+    When I choose "Discard changes"
+    Then the changes list shows:
+      | file      | change   | counts |
+      | notes.txt | Modified | +2     |
+    And "docs/guide.txt" is gone from "alpha"

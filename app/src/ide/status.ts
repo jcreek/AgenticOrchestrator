@@ -128,4 +128,11 @@ export function stageToggle(row: ChangeRow): { action: "stage" | "unstage"; path
   return { action: "stage", paths: [row.path] };
 }
 
-export const hasStaged = (rows: ChangeRow[]) => rows.some((row) => row.staged);
+export const rowsUnder = (rows: ChangeRow[], folder: string) => rows.filter((row) => row.path.startsWith(`${folder}/`));
+
+/** A rename is discarded by naming both of its sides. */
+export function discardPaths(rows: ChangeRow[]): string[] {
+  return [...new Set(rows.flatMap((row) => (row.originalPath ? [row.path, row.originalPath] : [row.path])))];
+}
+
+export const hasStaged =(rows: ChangeRow[]) => rows.some((row) => row.staged);

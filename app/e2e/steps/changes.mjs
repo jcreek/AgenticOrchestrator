@@ -1,6 +1,7 @@
 import { Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { git, read, write } from "../support/repos.mjs";
 import { click, clickButton, editorText, find, press, typeText, view } from "../support/ui.mjs";
 import { until } from "../support/wait.mjs";
@@ -116,6 +117,18 @@ When("I choose {string}", async function (choice) {
 When("I stage {string}", async function (file) {
   await click(this, `$.session().querySelector('[aria-label="Staged: ${file}"]')`, `the stage box of "${file}"`);
   await until(`"${file}" to be staged`, () => find(this, `$.session().querySelector('[aria-label="Staged: ${file}"]')?.getAttribute('aria-checked') === 'true'`));
+});
+
+When("I discard the changes in the {string} folder", async function (folder) {
+  await click(this, `$.session().querySelector('[aria-label="Discard changes in ${folder}"]')`, `the discard button of "${folder}"`);
+});
+
+Then("I am asked to confirm discarding {string}", async function (file) {
+  await until(`the discard dialog to list "${file}"`, () => find(this, `$.dialog()?.innerText.includes(${json(file)}) ?? false`));
+});
+
+Then("{string} is gone from {string}", async function (file, name) {
+  await until(`"${file}" to be deleted`, () => !existsSync(join(this.place(name), file)));
 });
 
 When("I commit with the message {string}", async function (message) {

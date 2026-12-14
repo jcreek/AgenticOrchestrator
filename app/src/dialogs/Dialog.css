@@ -238,6 +238,10 @@
   white-space: pre-wrap;
 }
 
+.discard-list {
+  list-style: none;
+}
+
 .notice {
   display: flex;
   align-items: flex-start;

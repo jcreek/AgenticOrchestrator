@@ -34,6 +34,8 @@ pub enum GitError {
     UnexpectedOutput,
     #[error("git did not finish in time and was stopped")]
     TimedOut,
+    #[error("path is outside the workspace")]
+    OutsideWorkspace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -555,6 +557,38 @@ fn with_paths(root: &Path, command: &[&str], paths: &[String]) -> Result<(), Git
     git(root, &args).map(drop)
 }
 
+/// Reverts tracked files to HEAD and deletes untracked ones. Paths git does not report as changed are ignored.
+pub fn discard(root: &Path, paths: &[String]) -> Result<(), GitError> {
+    let changed = changed_among(root, paths, |_| true)?;
+    for path in &changed {
+        stays_inside(root, path)?;
+    }
+    with_paths(root, &["reset", "-q"], &changed)?;
+    let untracked = changed_among(root, &changed, |kind| kind == FileKind::Untracked)?;
+    let tracked = changed_among(root, &changed, |kind| kind != FileKind::Untracked)?;
+    with_paths(root, &["clean", "-q", "-f"], &untracked)?;
+    with_paths(root, &["restore", "--worktree"], &tracked)
+}
+
+fn changed_among(root: &Path, paths: &[String], wanted: impl Fn(FileKind) -> bool) -> Result<Vec<String>, GitError> {
+    let files = status(root)?;
+    let reported = |path: &String| {
+        files.iter().any(|file| {
+            wanted(file.kind) && (file.path == *path || file.original_path.as_ref() == Some(path))
+        })
+    };
+    Ok(paths.iter().filter(|path| reported(path)).cloned().collect())
+}
+
+/// A missing parent folder is fine: there is then no link for git to follow out of the workspace.
+fn stays_inside(root: &Path, path: &str) -> Result<(), GitError> {
+    match crate::files::resolve(root, path) {
+        Ok(_) => Ok(()),
+        Err(crate::files::FileError::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(GitError::OutsideWorkspace),
+    }
+}
+
 pub fn stage_all(root: &Path) -> Result<(), GitError> {
     git(root, &["add", "-A", "--", "."]).map(drop)
 }
@@ -892,6 +926,87 @@ mod tests {
         stage_all(dir.path()).expect("stage all");
         unstage(dir.path(), &paths(&["b.txt"])).expect("unstage with HEAD");
         assert!(!status(dir.path()).expect("status")[0].staged);
+    }
+
+    #[test]
+    fn discard_reverts_tracked_files_and_deletes_untracked_ones() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path();
+        init_repo(root);
+        for name in ["staged.txt", "gone/deleted.txt", "old.txt", "keep.txt"] {
+            commit_file(root, name, "committed");
+        }
+        fs::write(root.join("staged.txt"), "staged").expect("write");
+        stage(root, &paths(&["staged.txt"])).expect("stage");
+        fs::write(root.join("staged.txt"), "staged then edited").expect("write");
+        fs::remove_dir_all(root.join("gone")).expect("remove folder");
+        sh(root, &["mv", "old.txt", "new.txt"]);
+        fs::write(root.join("added.txt"), "added").expect("write");
+        stage(root, &paths(&["added.txt"])).expect("stage");
+        fs::create_dir(root.join("fresh")).expect("create folder");
+        fs::write(root.join("fresh/untracked.txt"), "untracked").expect("write");
+        fs::write(root.join("-rf.txt"), "untracked").expect("write");
+        fs::write(root.join("keep.txt"), "edited").expect("write");
+
+        discard(
+            root,
+            &paths(&["staged.txt", "gone/deleted.txt", "new.txt", "old.txt", "added.txt", "fresh/untracked.txt", "-rf.txt"]),
+        )
+        .expect("discard");
+
+        assert_eq!(
+            status(root).expect("status"),
+            vec![counted(file("keep.txt", false, true, FileKind::Modified, None), 1, 1)]
+        );
+        for restored in ["staged.txt", "gone/deleted.txt", "old.txt"] {
+            assert_eq!(fs::read_to_string(root.join(restored)).expect("read"), "committed");
+        }
+        for deleted in ["new.txt", "added.txt", "fresh/untracked.txt", "-rf.txt"] {
+            assert!(!root.join(deleted).exists(), "{deleted} should be deleted");
+        }
+    }
+
+    #[test]
+    fn discard_deletes_staged_files_before_the_first_commit() {
+        let dir = tempdir().expect("tempdir");
+        init_repo(dir.path());
+        fs::write(dir.path().join("a.txt"), "a").expect("write");
+        stage(dir.path(), &paths(&["a.txt"])).expect("stage");
+        discard(dir.path(), &paths(&["a.txt"])).expect("discard");
+        assert!(!dir.path().join("a.txt").exists());
+    }
+
+    #[test]
+    fn discard_resolves_a_conflicted_file_to_head() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path();
+        init_repo(root);
+        commit_file(root, "a.txt", "base");
+        sh(root, &["checkout", "-q", "-b", "other"]);
+        commit_file(root, "a.txt", "theirs");
+        sh(root, &["checkout", "-q", "main"]);
+        commit_file(root, "a.txt", "ours");
+        assert!(git(root, &["merge", "-q", "other"]).is_err());
+
+        discard(root, &paths(&["a.txt"])).expect("discard");
+
+        assert_eq!(fs::read_to_string(root.join("a.txt")).expect("read"), "ours");
+        assert_eq!(status(root).expect("status"), vec![]);
+    }
+
+    #[test]
+    fn discard_ignores_paths_git_does_not_report_as_changed() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path().join("repo");
+        init_repo(&root);
+        commit_file(&root, "clean.txt", "committed");
+        fs::write(dir.path().join("outside.txt"), "outside").expect("write");
+
+        discard(&root, &paths(&["../outside.txt", ".git/config", "clean.txt", "missing.txt"])).expect("discard");
+
+        assert!(dir.path().join("outside.txt").exists());
+        assert!(root.join(".git/config").exists());
+        assert_eq!(fs::read_to_string(root.join("clean.txt")).expect("read"), "committed");
     }
 
     #[test]

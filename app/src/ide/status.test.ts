@@ -3,10 +3,12 @@ import type { FileKind } from "../bindings";
 import {
   type ChangeRow,
   changeTree,
+  discardPaths,
   formatCounts,
   fromBranch,
   rowFor,
   rowKey,
+  rowsUnder,
   stageState,
   stageToggle,
   statusLetter,
@@ -23,6 +25,24 @@ const row = (overrides: Partial<ChangeRow> = {}): ChangeRow => ({
   staged: false,
   unstaged: true,
   ...overrides,
+});
+
+describe("discarding", () => {
+  const rows = [
+    row({ path: "src/a.ts" }),
+    row({ path: "src/deep/new.ts", kind: "renamed", originalPath: "old.ts" }),
+    row({ path: "src-other/b.ts" }),
+    row({ path: "notes.md", kind: "deleted" }),
+    row({ path: "notes.md", kind: "untracked" }),
+  ];
+
+  it("takes only the rows inside the folder", () => {
+    expect(rowsUnder(rows, "src").map((found) => found.path)).toEqual(["src/a.ts", "src/deep/new.ts"]);
+  });
+
+  it("names both sides of a rename and each path once", () => {
+    expect(discardPaths(rows)).toEqual(["src/a.ts", "src/deep/new.ts", "old.ts", "src-other/b.ts", "notes.md"]);
+  });
 });
 
 describe("rows for a file that git rm --cached left on disk", () => {

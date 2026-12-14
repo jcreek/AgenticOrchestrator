@@ -128,6 +128,7 @@ unit test does not count as a smoke pass.
 - [ ] [A file changed on disk while I have no edits reloads](../features/changes.feature#L116)
 - [ ] [A file changed on disk while I have unsaved edits asks me and never overwrites silently](../features/changes.feature#L123)
 - [ ] [Staging a file and committing it](../features/changes.feature#L134)
+- [ ] [Discarding a folder of changes after confirming](../features/changes.feature#L162)
 
 **leaving.feature**
 

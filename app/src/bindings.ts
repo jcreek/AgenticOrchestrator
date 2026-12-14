@@ -52,6 +52,7 @@ export const commands = {
 	gitFileAtMergeBase: (workspaceId: string, path: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("git_file_at_merge_base", { workspaceId, path, base }, options),
 	gitStage: (workspaceId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { workspaceId, paths }, options),
 	gitUnstage: (workspaceId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_unstage", { workspaceId, paths }, options),
+	gitDiscard: (workspaceId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { workspaceId, paths }, options),
 	gitStageAll: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage_all", { workspaceId }, options),
 	gitCommit: (workspaceId: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_commit", { workspaceId, message }, options),
 	gitPush: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_push", { workspaceId }, options),

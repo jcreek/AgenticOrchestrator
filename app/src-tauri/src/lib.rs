@@ -47,6 +47,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             git::git_file_at_merge_base,
             git::git_stage,
             git::git_unstage,
+            git::git_discard,
             git::git_stage_all,
             git::git_commit,
             git::git_push,

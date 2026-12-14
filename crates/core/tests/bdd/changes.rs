@@ -182,6 +182,18 @@ fn nothing_written(world: &mut CoreWorld, name: String) {
     assert!(!read(&git_dir.join("config")).contains("payload"));
 }
 
+#[when(expr = "I discard {string} and {string} in {string}")]
+async fn discard(world: &mut CoreWorld, first: String, second: String, name: String) {
+    let repo = world.repo(&name);
+    let result = off_thread(move || git::discard(&repo, &[first, second])).await;
+    world.record(result);
+}
+
+#[given(expr = "the folder outside holds {string}")]
+fn outside_holds(world: &mut CoreWorld, file: String) {
+    write(world.outside.as_ref().expect("outside folder"), &file, "outside\n");
+}
+
 #[given(expr = "{string} and {string} are changed in {string}")]
 fn two_changed(world: &mut CoreWorld, first: String, second: String, name: String) {
     let repo = world.repo(&name);

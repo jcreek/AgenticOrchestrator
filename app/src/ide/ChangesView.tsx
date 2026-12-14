@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useRef, useState } from "react";
 import { type AppError, commands } from "../bindings";
+import { DiscardDialog } from "../dialogs/DiscardDialog";
 import { CommitBox } from "./CommitBox";
 import { describeError, toAppError } from "./errors";
 import { useSettings } from "../state/settings";
@@ -7,11 +8,13 @@ import { Message } from "./parts";
 import {
   type ChangeRow,
   changeTree,
+  discardPaths,
   flatItems,
   formatCounts,
   hasStaged,
   rowFor,
   rowKey,
+  rowsUnder,
   stageState,
   stageToggle,
   statusLetter,
@@ -29,6 +32,7 @@ export function ChangesView({ workspaceId, changes, selectedPath, onSelect }: {
   const [actionError, setActionError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [discarding, setDiscarding] = useState<ChangeRow[] | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { settings, update } = useSettings();
   const asTree = settings.changesLayout === "tree";
@@ -58,6 +62,12 @@ export function ChangesView({ workspaceId, changes, selectedPath, onSelect }: {
   const toggleStage = (row: ChangeRow) => {
     const { action, paths } = stageToggle(row);
     void act(() => (action === "stage" ? commands.gitStage(workspaceId, paths) : commands.gitUnstage(workspaceId, paths)));
+  };
+
+  const confirmDiscard = () => {
+    const paths = discardPaths(discarding ?? []);
+    setDiscarding(null);
+    void act(() => commands.gitDiscard(workspaceId, paths));
   };
 
   const selectAt = (index: number) => {
@@ -131,6 +141,9 @@ export function ChangesView({ workspaceId, changes, selectedPath, onSelect }: {
                     </span>
                     {item.name}
                   </button>
+                  {stageable && (
+                    <DiscardButton label={`Discard changes in ${item.path}`} disabled={busy} onClick={() => setDiscarding(rowsUnder(changes.rows, item.path))} />
+                  )}
                 </li>
               );
             }
@@ -161,6 +174,7 @@ export function ChangesView({ workspaceId, changes, selectedPath, onSelect }: {
                   </span>
                   {counts && <span className="ide-counts">{counts}</span>}
                 </button>
+                {stageable && <DiscardButton label={`Discard changes: ${row.path}`} disabled={busy} onClick={() => setDiscarding([row])} />}
               </li>
             );
           })}
@@ -168,7 +182,18 @@ export function ChangesView({ workspaceId, changes, selectedPath, onSelect }: {
       )}
       <span className="ide-grow" />
       <CommitBox workspaceId={workspaceId} hasStaged={hasStaged(changes.statusRows)} onDone={() => void changes.refresh()} />
+      {discarding && <DiscardDialog paths={discardPaths(discarding)} onCancel={() => setDiscarding(null)} onConfirm={confirmDiscard} />}
     </div>
+  );
+}
+
+function DiscardButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="ide-discard" aria-label={label} title="Discard changes" disabled={disabled} onClick={onClick}>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 4.5h5.5a2.5 2.5 0 0 1 0 5H5M2 4.5l2.2-2.2M2 4.5l2.2 2.2" />
+      </svg>
+    </button>
   );
 }
 

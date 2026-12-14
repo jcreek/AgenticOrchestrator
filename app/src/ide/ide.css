@@ -308,6 +308,28 @@
   cursor: default;
 }
 
+.ide-discard {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-right: 8px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.ide-row:hover .ide-discard,
+.ide-discard:focus-visible {
+  opacity: 1;
+}
+
+.ide-discard:hover:enabled {
+  color: var(--status-crashed);
+}
+
 .ide-commit {
   flex: none;
   display: flex;

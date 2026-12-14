@@ -86,6 +86,7 @@ impl From<GitError> for AppError {
             GitError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => ErrorKind::ToolMissing,
             GitError::Io(_) => ErrorKind::Io,
             GitError::TimedOut => ErrorKind::TimedOut,
+            GitError::OutsideWorkspace => ErrorKind::OutsideWorkspace,
             GitError::TooLarge => ErrorKind::TooLarge,
             GitError::NotUtf8 => ErrorKind::NotText,
             GitError::EmptyMessage | GitError::UnknownRevision(_) => ErrorKind::InvalidArgument,
