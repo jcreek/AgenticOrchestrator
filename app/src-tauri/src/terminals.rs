@@ -2,9 +2,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
 
-use orchestrator_core::terminal::{
-    self, ClaudeLaunch, TerminalId, TerminalManager, TerminalSize, TerminalSpec,
-};
+use orchestrator_core::agent::{Agent, AgentLaunch};
+use orchestrator_core::terminal::{self, TerminalId, TerminalManager, TerminalSize, TerminalSpec};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, State};
@@ -19,6 +18,7 @@ use crate::state::{Ctx, CtxExt, blocking, lock};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum TerminalKind {
+    /// The tab's agent: Claude Code, Codex or Hermes. Named for the only agent there once was.
     Claude,
     Shell,
 }
@@ -29,6 +29,8 @@ pub struct TerminalInfo {
     pub id: TerminalId,
     pub workspace_id: String,
     pub kind: TerminalKind,
+    /// The agent this terminal was started with; `None` for a shell.
+    pub agent: Option<Agent>,
     pub running: bool,
     pub exit_code: Option<u32>,
 }
@@ -85,8 +87,8 @@ impl Registry {
         lock(&self.0).get(&id).map(|info| info.kind)
     }
 
-    /// The newest Claude terminal of each workspace.
-    pub fn claude_terminals(&self) -> HashMap<String, TerminalInfo> {
+    /// The newest agent terminal of each workspace.
+    pub fn agent_terminals(&self) -> HashMap<String, TerminalInfo> {
         let mut newest: HashMap<String, TerminalInfo> = HashMap::new();
         for info in lock(&self.0).values().filter(|info| info.kind == TerminalKind::Claude) {
             if newest.get(&info.workspace_id).is_none_or(|current| current.id < info.id) {
@@ -108,7 +110,7 @@ pub fn manager(app: AppHandle, registry: Registry, poll_wake: SyncSender<()>) ->
     })
 }
 
-/// Output from a Claude terminal also wakes the status poller, since its status may have changed.
+/// Output from an agent terminal also wakes the status poller, since its status may have changed.
 fn output_sink(ctx: &Ctx, kind: Option<TerminalKind>, channel: Channel<TerminalBytes>) -> terminal::OutputSink {
     let poll_wake = (kind == Some(TerminalKind::Claude)).then(|| ctx.poll_wake.clone());
     Box::new(move |bytes| {
@@ -123,9 +125,10 @@ fn spawn(
     ctx: &Ctx,
     spec: TerminalSpec,
     workspace_id: String,
-    kind: TerminalKind,
+    agent: Option<Agent>,
     channel: Channel<TerminalBytes>,
 ) -> AppResult<TerminalInfo> {
+    let kind = if agent.is_some() { TerminalKind::Claude } else { TerminalKind::Shell };
     // Holding the registry lock across spawn makes a fast exit wait until the entry exists.
     let mut registry = lock(&ctx.registry.0);
     let id = ctx.terminals.spawn(spec)?;
@@ -133,6 +136,7 @@ fn spawn(
         id,
         workspace_id,
         kind,
+        agent,
         running: true,
         exit_code: None,
     };
@@ -142,29 +146,54 @@ fn spawn(
     Ok(info)
 }
 
-fn claude_launch(workspace: &Workspace, resume: bool) -> AppResult<ClaudeLaunch> {
-    if !resume {
-        // A saved id may already exist on disk, which `--session-id` rejects, so a new launch gets a new id.
-        return Ok(ClaudeLaunch::New(Uuid::new_v4()));
-    }
-    let id = workspace
-        .claude_session_id
-        .as_deref()
-        .and_then(|id| Uuid::parse_str(id).ok())
-        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "this workspace has no saved Claude session"))?;
-    Ok(ClaudeLaunch::Resume(id))
+/// How the tab's agent is started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StartMode {
+    /// A new conversation.
+    Fresh,
+    /// The tab's own conversation, or for Codex its latest session in the folder.
+    Resume,
+    /// The agent's own picker of the sessions in the folder (Codex only).
+    Pick,
 }
 
-fn save_session_id(ctx: &Ctx, workspace_id: &str, id: Uuid) -> AppResult<()> {
+fn agent_launch(workspace: &Workspace, start: StartMode) -> AppResult<AgentLaunch> {
+    let agent = workspace.agent;
+    match start {
+        // A saved id may already exist on disk, which `--session-id` rejects, so a new launch gets a new id.
+        StartMode::Fresh => return Ok(AgentLaunch::New(Uuid::new_v4())),
+        // Refused for other agents when the command line is built.
+        StartMode::Pick => return Ok(AgentLaunch::Pick),
+        StartMode::Resume => {}
+    }
+    let nothing_to_resume =
+        || AppError::new(ErrorKind::NotFound, format!("this workspace has no saved {} session", agent.display_name()));
+    if !workspace.can_resume(agent) {
+        return Err(nothing_to_resume());
+    }
+    if !agent.resumes_by_id() {
+        return Ok(AgentLaunch::Continue);
+    }
+    let id = workspace.session_id(agent).and_then(|id| Uuid::parse_str(id).ok()).ok_or_else(nothing_to_resume)?;
+    Ok(AgentLaunch::Resume(id))
+}
+
+fn update_workspace(ctx: &Ctx, workspace_id: &str, change: impl FnOnce(&mut Workspace)) -> AppResult<()> {
     ctx.mutate(|state| {
         let workspace = state
             .workspaces
             .iter_mut()
             .find(|workspace| workspace.id == workspace_id)
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "no workspace with that id"))?;
-        workspace.claude_session_id = Some(id.to_string());
+        change(workspace);
         Ok(())
     })
+}
+
+/// Records that Codex has done work in the workspace, so a later launch can continue its session.
+pub fn mark_continuable(ctx: &Ctx, workspace_id: &str, agent: Agent) -> AppResult<()> {
+    update_workspace(ctx, workspace_id, |workspace| workspace.mark_continuable(agent))
 }
 
 /// Opens a terminal and streams its raw output bytes to `on_output`. A Claude terminal that is
@@ -178,13 +207,13 @@ pub async fn terminal_open(
     kind: TerminalKind,
     cols: u16,
     rows: u16,
-    resume: bool,
+    start: StartMode,
     prompt: Option<String>,
     on_output: Channel<TerminalBytes>,
 ) -> AppResult<TerminalInfo> {
     let size = TerminalSize { cols, rows };
     blocking(move || {
-        let info = open(&app.state_ctx(), workspace_id, kind, size, resume, prompt.as_deref(), on_output)?;
+        let info = open(&app.state_ctx(), workspace_id, kind, size, start, prompt.as_deref(), on_output)?;
         if kind == TerminalKind::Claude {
             crate::status::publish(&app);
         }
@@ -198,7 +227,7 @@ fn open(
     workspace_id: String,
     kind: TerminalKind,
     size: TerminalSize,
-    resume: bool,
+    start: StartMode,
     prompt: Option<&str>,
     on_output: Channel<TerminalBytes>,
 ) -> AppResult<TerminalInfo> {
@@ -209,10 +238,10 @@ fn open(
     if kind == TerminalKind::Shell {
         let mut spec = terminal::shell_spec(Some(&settings.shell_program), workspace.path, size, env);
         spec.args = settings.shell_args;
-        return spawn(ctx, spec, workspace_id, kind, on_output);
+        return spawn(ctx, spec, workspace_id, None, on_output);
     }
 
-    if let Some(existing) = ctx.registry.claude_terminals().remove(&workspace_id) {
+    if let Some(existing) = ctx.registry.agent_terminals().remove(&workspace_id) {
         if existing.running {
             ctx.terminals.attach(existing.id, output_sink(ctx, Some(kind), on_output))?;
             return Ok(existing);
@@ -220,14 +249,13 @@ fn open(
         let _ = ctx.terminals.remove(existing.id);
         ctx.registry.remove(existing.id);
     }
-    let launch = claude_launch(&workspace, resume)?;
-    let mut spec = terminal::claude_spec(launch, &settings.extra_claude_args, workspace.path, size, env);
-    if let (ClaudeLaunch::New(_), Some(prompt)) = (launch, prompt) {
-        terminal::append_prompt(&mut spec, prompt);
-    }
-    let info = spawn(ctx, spec, workspace_id.clone(), kind, on_output)?;
-    if let ClaudeLaunch::New(id) = launch
-        && let Err(error) = save_session_id(ctx, &workspace_id, id)
+    let agent = workspace.agent;
+    let launch = agent_launch(&workspace, start)?;
+    let spec = terminal::agent_spec(agent, launch, settings.extra_args(agent), prompt, workspace.path, size, env)?;
+    let info = spawn(ctx, spec, workspace_id.clone(), Some(agent), on_output)?;
+    if let AgentLaunch::New(id) = launch
+        && agent.resumes_by_id()
+        && let Err(error) = update_workspace(ctx, &workspace_id, |workspace| workspace.set_session_id(agent, id.to_string()))
     {
         let _ = ctx.terminals.remove(info.id);
         ctx.registry.remove(info.id);
@@ -235,6 +263,23 @@ fn open(
     }
     lock(&ctx.board).started(&workspace_id);
     Ok(info)
+}
+
+/// Chooses the agent a workspace starts. Refused while its agent is running, so a tab never
+/// shows one agent while another runs.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_workspace_agent(app: AppHandle, workspace_id: String, agent: Agent) -> AppResult<Workspace> {
+    blocking(move || {
+        let ctx = app.state_ctx();
+        let _launching = ctx.launching();
+        if ctx.registry.agent_terminals().get(&workspace_id).is_some_and(|info| info.running) {
+            return Err(AppError::new(ErrorKind::Conflict, "stop the running session before changing its agent"));
+        }
+        update_workspace(&ctx, &workspace_id, |workspace| workspace.agent = agent)?;
+        ctx.workspace(&workspace_id)
+    })
+    .await
 }
 
 /// Replays the scrollback into `on_output`, then streams live output to it instead of any

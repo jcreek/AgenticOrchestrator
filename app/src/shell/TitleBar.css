@@ -192,6 +192,21 @@
   text-overflow: ellipsis;
 }
 
+/* Non-Claude tabs name their agent beside the tab name, where there is room to spare. */
+.tab-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tab-agent {
+  flex: none;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--color-text-muted);
+}
+
 .tab-name-branch,
 .tab-status-branch {
   font-family: var(--font-mono);

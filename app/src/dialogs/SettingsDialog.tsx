@@ -1,7 +1,8 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
-import type { DiffLayout, FontWeight, LayoutMode, Settings_Serialize, Theme, Update, WhereToRun } from "../bindings";
+import type { Agent, DiffLayout, FontWeight, LayoutMode, Settings_Serialize, Theme, Update, WhereToRun } from "../bindings";
+import { AGENT_NAME, AGENTS } from "../state/agents";
 import { clampFontSize, FONT_SIZES } from "../state/settings";
 import { Dialog } from "./Dialog";
 
@@ -40,6 +41,7 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
   const [editorFontSize, setEditorFontSize] = useState(clampFontSize(settings.editorFontSize));
   const [defaultLayout, setDefaultLayout] = useState(settings.defaultLayout);
   const [defaultWhere, setDefaultWhere] = useState(settings.defaultWhere);
+  const [defaultAgent, setDefaultAgent] = useState(settings.defaultAgent);
   const [diffLayout, setDiffLayout] = useState(settings.diffLayout);
   const [version, setVersion] = useState("");
 
@@ -48,7 +50,7 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
   }, []);
 
   const save = () => {
-    onSave({ zoomPercent, theme, terminalFont: terminalFont.trim(), terminalFontSize, terminalFontWeight, editorFontSize, defaultLayout, defaultWhere, diffLayout });
+    onSave({ zoomPercent, theme, terminalFont: terminalFont.trim(), terminalFontSize, terminalFontWeight, editorFontSize, defaultLayout, defaultWhere, defaultAgent, diffLayout });
     onClose();
   };
 
@@ -137,6 +139,16 @@ export function SettingsDialog({ settings, nerdFont, update, onSave, onClose }: 
         <select id="st-where" className="select" value={defaultWhere} onChange={(event) => setDefaultWhere(event.target.value as WhereToRun)}>
           <option value="worktree">A new worktree</option>
           <option value="folder">The repo folder</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="st-agent">Agent for new sessions</label>
+        <select id="st-agent" className="select" value={defaultAgent} onChange={(event) => setDefaultAgent(event.target.value as Agent)}>
+          {AGENTS.map((agent) => (
+            <option key={agent} value={agent}>
+              {AGENT_NAME[agent]}
+            </option>
+          ))}
         </select>
       </div>
       <div className="field">

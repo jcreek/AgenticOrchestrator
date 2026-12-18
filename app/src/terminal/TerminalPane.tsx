@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { commands, type TerminalInfo_Serialize } from "../bindings";
+import type { Agent } from "../bindings";
+import { AGENT_NAME, AGENT_SHORT } from "../state/agents";
 import type { ClaudeLaunch } from "../state/model";
 import { WarningIcon } from "../shell/StatusIcon";
 import { closeLaunch, XTerm, type TerminalSource } from "./XTerm";
@@ -9,6 +11,7 @@ import "./TerminalPane.css";
 interface Props {
   workspaceId: string;
   launch: ClaudeLaunch | undefined;
+  agent: Agent;
   initialShells: TerminalInfo_Serialize[];
   visible: boolean;
   onClaudeStarted: () => void;
@@ -25,7 +28,7 @@ interface Shell {
 
 const CLAUDE = "claude";
 
-export function TerminalPane({ workspaceId, launch, initialShells, visible, onClaudeStarted }: Props) {
+export function TerminalPane({ workspaceId, launch, agent, initialShells, visible, onClaudeStarted }: Props) {
   const [shells, setShells] = useState<Shell[]>(() =>
     initialShells.map((info, index) => ({
       key: `attached-${info.id}`,
@@ -48,7 +51,7 @@ export function TerminalPane({ workspaceId, launch, initialShells, visible, onCl
     const key = `new-${counter.current}`;
     setShells((current) => [
       ...current,
-      { key, number: counter.current, source: { resume: false, prompt: null }, id: null, exited: false, error: null },
+      { key, number: counter.current, source: { start: "fresh", prompt: null }, id: null, exited: false, error: null },
     ]);
     setActive(key);
   };
@@ -60,6 +63,8 @@ export function TerminalPane({ workspaceId, launch, initialShells, visible, onCl
     if (active === shell.key) setActive(CLAUDE);
   };
 
+  // A terminal keeps the name of the agent it was started with, even after the tab's agent changes.
+  const shown = launch?.agent ?? agent;
   const error = claudeError && launch && claudeError.generation === launch.generation ? claudeError.message : null;
 
   return (
@@ -71,7 +76,7 @@ export function TerminalPane({ workspaceId, launch, initialShells, visible, onCl
           aria-pressed={active === CLAUDE}
           onClick={() => setActive(CLAUDE)}
         >
-          Claude
+          {AGENT_SHORT[shown]}
         </button>
         {shells.map((shell) => (
           <span key={shell.key} className="term-tab-wrap">
@@ -108,7 +113,7 @@ export function TerminalPane({ workspaceId, launch, initialShells, visible, onCl
             <div className="banner banner-danger" role="alert">
               <WarningIcon color="var(--status-crashed)" />
               <span className="banner-text">
-                <span className="banner-title">Could not start Claude Code</span>
+                <span className="banner-title">Could not start {AGENT_NAME[shown]}</span>
                 <span className="banner-detail">{error}</span>
               </span>
             </div>

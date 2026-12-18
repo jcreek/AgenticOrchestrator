@@ -1,6 +1,8 @@
 import { shortcutHints, submitShortcut } from "../state/shortcuts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { commands, type Branches_Serialize, type CommandOutput } from "../bindings";
+import { commands, type Agent, type Branches_Serialize, type CommandOutput, type ToolCheck } from "../bindings";
+import { AGENT_NAME, AGENTS, initialAgent, missingHint, promptProblem, unavailableReason } from "../state/agents";
+import { isWindows } from "../state/platform";
 import { errorMessage } from "../state/errors";
 import type { Workspace } from "../state/model";
 import { baseName, samePath, worktreeFolder } from "../state/paths";
@@ -13,6 +15,8 @@ interface Props {
   initialRepo: string;
   worktreeRoot: string | null;
   defaultWhere: Where;
+  defaultAgent: Agent;
+  tools: ToolCheck | null;
   onCreated: (workspace: Workspace, prompt: string | null) => void;
   onClose: () => void;
 }
@@ -27,8 +31,9 @@ function pickDefaultBase(branches: Branches_Serialize, preferred: string | null)
   return ["main", "master"].find((name) => branches.local.includes(name)) ?? branches.current ?? "";
 }
 
-export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktreeRoot, defaultWhere, onCreated, onClose }: Props) {
+export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktreeRoot, defaultWhere, defaultAgent, tools, onCreated, onClose }: Props) {
   const [repo, setRepo] = useState(initialRepo);
+  const [agent, setAgent] = useState<Agent>(() => initialAgent(defaultAgent, tools, isWindows));
   const [where, setWhere] = useState<Where>(defaultWhere);
   const [branchMode, setBranchMode] = useState<BranchMode>("new");
   const [branch, setBranch] = useState("");
@@ -91,6 +96,10 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
 
   const validation = (() => {
     if (!trimmedRepo) return { field: "repo", message: "Choose a repository folder." };
+    const agentProblem = unavailableReason(agent, isWindows);
+    if (agentProblem) return { field: "agent", message: `${AGENT_NAME[agent]} is ${agentProblem}.` };
+    const badPrompt = promptProblem(agent, prompt, tools);
+    if (badPrompt) return { field: "prompt", message: badPrompt };
     if (effectiveWhere === "folder") {
       return openAlready ? { field: "where", message: "This folder is already open in a tab." } : null;
     }
@@ -121,7 +130,7 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
     try {
       const startPrompt = prompt.trim() || null;
       if (effectiveWhere === "folder") {
-        onCreated(await commands.addWorkspace(trimmedRepo), startPrompt);
+        onCreated(await commands.addWorkspace(trimmedRepo, agent), startPrompt);
         onClose();
         return;
       }
@@ -129,6 +138,7 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
         { kind: "folder", path: trimmedRepo },
         branchName,
         branchMode === "new" ? base || null : null,
+        agent,
       );
       onCreated(created.workspace, startPrompt);
       if (created.postCreate && !created.postCreate.success) setPostCreate(created.postCreate);
@@ -226,6 +236,29 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
       </div>
       {fieldError("repo")}
       {lookupError && trimmedRepo && <span className="muted">Not a git repository, so it runs in the folder itself.</span>}
+      <fieldset className="choices">
+        <legend>Agent</legend>
+        <div className="inline-choices">
+          {AGENTS.map((choice) => {
+            const reason = unavailableReason(choice, isWindows);
+            const note = reason ?? missingHint(choice, tools);
+            return (
+              <label key={choice} title={note ?? undefined}>
+                <input
+                  type="radio"
+                  name="ns-agent"
+                  checked={agent === choice}
+                  disabled={reason !== null}
+                  onChange={() => setAgent(choice)}
+                />
+                {AGENT_NAME[choice]}
+                {note && <span className="field-optional"> {note}</span>}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {fieldError("agent")}
       <fieldset className="choices">
         <legend>Where to run</legend>
         <label className="choice">
@@ -337,6 +370,7 @@ export function NewSessionDialog({ workspaces, knownRepos, initialRepo, worktree
         </label>
         <textarea id="ns-prompt" className="textarea" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
       </div>
+      {fieldError("prompt")}
     </Dialog>
   );
 }

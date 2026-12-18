@@ -1,6 +1,7 @@
 use std::process::Stdio;
 
-use orchestrator_core::{files, fonts, git, state, update};
+use orchestrator_core::agent::Agent;
+use orchestrator_core::{files, fonts, git, state, terminal, update};
 use serde::Serialize;
 use tauri::AppHandle;
 
@@ -74,8 +75,12 @@ pub async fn open_in_file_manager(app: AppHandle, workspace_id: String) -> AppRe
 #[serde(rename_all = "camelCase")]
 pub struct ToolCheck {
     pub claude: bool,
+    pub codex: bool,
+    pub hermes: bool,
     pub git: bool,
     pub code: bool,
+    /// Installed agents that run as Windows batch files, which refuse some prompt characters.
+    pub batch_agents: Vec<Agent>,
 }
 
 /// First-run check: which of the tools the app relies on are on PATH.
@@ -83,10 +88,18 @@ pub struct ToolCheck {
 #[specta::specta]
 pub async fn check_tools() -> AppResult<ToolCheck> {
     blocking(|| {
+        let env = orchestrator_core::environment::environment();
+        let batch_agents = Agent::ALL
+            .into_iter()
+            .filter(|agent| terminal::runs_as_batch_file(agent.program(), env))
+            .collect();
         Ok(ToolCheck {
-            claude: tool_exists("claude"),
+            claude: tool_exists(Agent::Claude.program()),
+            codex: tool_exists(Agent::Codex.program()),
+            hermes: tool_exists(Agent::Hermes.program()),
             git: tool_exists("git"),
             code: tool_exists("code"),
+            batch_agents,
         })
     })
     .await

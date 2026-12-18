@@ -11,7 +11,6 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use uuid::Uuid;
 
 #[cfg(windows)]
 #[path = "terminal/job_windows.rs"]
@@ -20,6 +19,8 @@ mod job;
 #[path = "terminal/job_unix.rs"]
 mod job;
 use job::{Job, join_job};
+
+use crate::agent::{Agent, AgentLaunch};
 
 pub fn default_shell(env: &Environment) -> String {
     #[cfg(windows)]
@@ -36,12 +37,13 @@ pub fn default_shell(env: &Environment) -> String {
 /// Exit code reported for a session ended by [`TerminalManager::kill`] or
 /// [`TerminalManager::remove`]. Spells "KILL" in ASCII so it cannot be mistaken for a program's own.
 pub const KILLED_EXIT_CODE: u32 = 0x4B49_4C4C;
-const CLAUDE_PROGRAM: &str = "claude";
 const SCROLLBACK_BYTES: usize = 2 * 1024 * 1024;
 const READ_BUFFER_BYTES: usize = 64 * 1024;
 const COALESCE_WINDOW: Duration = Duration::from_millis(8);
 const COALESCE_MAX_BYTES: usize = 64 * 1024;
 const UNKNOWN_EXIT_CODE: u32 = u32::MAX;
+/// Output this soon after earlier output continues the same run; see [`Activity::output_run_start`].
+pub const OUTPUT_RUN_GAP: Duration = Duration::from_secs(1);
 #[cfg(windows)]
 const CURSOR_POSITION_QUERY: &[u8] = b"\x1b[6n";
 #[cfg(windows)]
@@ -70,6 +72,8 @@ const STRIPPED_VARIABLES: &[&str] = &[
     "CLAUDE_CODE_SESSION_ATTENDED",
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CODEX_SANDBOX",
+    "CODEX_SANDBOX_NETWORK_DISABLED",
 ];
 
 /// Values a Claude Code session injects into its tools' environment; other values are the user's.
@@ -107,10 +111,15 @@ pub struct TerminalSpec {
     pub env: Environment,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClaudeLaunch {
-    New(Uuid),
-    Resume(Uuid),
+/// When a session last produced output, and when it was last typed into or resized: input
+/// echo and the redraw a resize causes are output the agent did not choose to write.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Activity {
+    pub last_output: Option<Instant>,
+    /// Start of the current run of output: output with no gap longer than [`OUTPUT_RUN_GAP`].
+    pub output_run_start: Option<Instant>,
+    pub last_input: Option<Instant>,
+    pub last_resize: Option<Instant>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -123,6 +132,8 @@ pub enum TerminalError {
     MissingDirectory(PathBuf),
     #[error("argument {0:?} cannot be passed safely to a batch file")]
     UnsafeBatchArgument(String),
+    #[error("{0} cannot be started that way")]
+    UnsupportedLaunch(&'static str),
     #[error("pseudo console failed: {0}")]
     Pty(String),
     #[cfg(windows)]
@@ -169,33 +180,36 @@ pub fn shell_spec(
     }
 }
 
-pub fn claude_spec(
-    launch: ClaudeLaunch,
+/// The terminal that starts `agent`; a starting prompt is only used by a new session.
+pub fn agent_spec(
+    agent: Agent,
+    launch: AgentLaunch,
     extra_args: &[String],
+    prompt: Option<&str>,
     cwd: PathBuf,
     size: TerminalSize,
     env: Environment,
-) -> TerminalSpec {
-    let (flag, session_id) = match launch {
-        ClaudeLaunch::New(id) => ("--session-id", id),
-        ClaudeLaunch::Resume(id) => ("--resume", id),
-    };
-    let mut args = vec![flag.to_owned(), session_id.to_string()];
-    args.extend_from_slice(extra_args);
-    TerminalSpec {
-        program: CLAUDE_PROGRAM.to_owned(),
+) -> Result<TerminalSpec, TerminalError> {
+    let args = agent
+        .args(launch, extra_args, prompt)
+        .ok_or(TerminalError::UnsupportedLaunch(agent.display_name()))?;
+    Ok(TerminalSpec {
+        program: agent.program().to_owned(),
         args,
         cwd,
         size,
         env,
-    }
+    })
 }
 
-/// Adds a starting prompt for a new Claude session after `--`, so it is never read as an option.
-pub fn append_prompt(spec: &mut TerminalSpec, prompt: &str) {
-    if !prompt.trim().is_empty() {
-        spec.args.extend(["--".to_owned(), prompt.to_owned()]);
-    }
+/// Whether `program` would run as a Windows batch file, which cannot take every argument safely.
+pub fn runs_as_batch_file(program: &str, env: &Environment) -> bool {
+    is_batch_file(&resolve_program(program, env))
+}
+
+/// Whether `arg` can be passed to a batch file; see [`TerminalError::UnsafeBatchArgument`].
+pub fn batch_safe(arg: &str) -> bool {
+    !arg.contains(BATCH_METACHARACTERS)
 }
 
 /// Owns every terminal session. Sessions outlive their listeners: output is kept in a capped
@@ -259,6 +273,7 @@ impl TerminalManager {
             writer: Mutex::new(Some(writer)),
             job,
             output: Mutex::new(Output::default()),
+            activity: Mutex::new(Activity::default()),
         });
         lock(&self.sessions).insert(id, Arc::clone(&session));
 
@@ -299,11 +314,14 @@ impl TerminalManager {
     }
 
     pub fn write(&self, id: TerminalId, bytes: &[u8]) -> Result<(), TerminalError> {
-        self.session(id)?.write_input(bytes)
+        let session = self.session(id)?;
+        lock(&session.activity).last_input = Some(Instant::now());
+        session.write_input(bytes)
     }
 
     pub fn resize(&self, id: TerminalId, size: TerminalSize) -> Result<(), TerminalError> {
         let session = self.session(id)?;
+        lock(&session.activity).last_resize = Some(Instant::now());
         let master = lock(&session.master);
         let master = master.as_ref().ok_or(TerminalError::Exited(id))?;
         master.resize(pty_size(size)).map_err(pty_error)
@@ -311,6 +329,12 @@ impl TerminalManager {
 
     pub fn kill(&self, id: TerminalId) -> Result<(), TerminalError> {
         self.session(id)?.kill()
+    }
+
+    /// When the session last produced output of its own, was typed into and was resized.
+    /// Replaying scrollback to a new listener does not count as output.
+    pub fn activity(&self, id: TerminalId) -> Result<Activity, TerminalError> {
+        Ok(*lock(&self.session(id)?.activity))
     }
 
     pub fn process_id(&self, id: TerminalId) -> Result<u32, TerminalError> {
@@ -372,6 +396,7 @@ struct Session {
     writer: Mutex<Option<Box<dyn Write + Send>>>,
     job: Job,
     output: Mutex<Output>,
+    activity: Mutex<Activity>,
 }
 
 impl Session {
@@ -381,6 +406,15 @@ impl Session {
         self.job.terminate()?;
         *state = ExitState::Killed;
         Ok(())
+    }
+
+    fn record_output(&self, now: Instant) {
+        let mut activity = lock(&self.activity);
+        let continues = activity.last_output.is_some_and(|last| now.saturating_duration_since(last) <= OUTPUT_RUN_GAP);
+        if !continues {
+            activity.output_run_start = Some(now);
+        }
+        activity.last_output = Some(now);
     }
 
     fn write_input(&self, bytes: &[u8]) -> Result<(), TerminalError> {
@@ -565,7 +599,7 @@ fn is_batch_file(program: &OsStr) -> bool {
     })
 }
 
-fn read_output(mut reader: Box<dyn Read + Send>, _session: &Session, chunks: &Sender<Vec<u8>>) {
+fn read_output(mut reader: Box<dyn Read + Send>, session: &Session, chunks: &Sender<Vec<u8>>) {
     let mut buffer = vec![0u8; READ_BUFFER_BYTES];
     #[cfg(windows)]
     let mut answered_cursor_query = false;
@@ -580,10 +614,14 @@ fn read_output(mut reader: Box<dyn Read + Send>, _session: &Session, chunks: &Se
         #[cfg(windows)]
         if !answered_cursor_query && let Some(at) = find(&chunk, CURSOR_POSITION_QUERY) {
             chunk.drain(at..at + CURSOR_POSITION_QUERY.len());
-            let _ = _session.write_input(CURSOR_POSITION_REPLY);
+            let _ = session.write_input(CURSOR_POSITION_REPLY);
             answered_cursor_query = true;
         }
-        if !chunk.is_empty() && chunks.send(chunk).is_err() {
+        if chunk.is_empty() {
+            continue;
+        }
+        session.record_output(Instant::now());
+        if chunks.send(chunk).is_err() {
             break;
         }
     }
@@ -679,6 +717,40 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod spec_tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn agent_spec_runs_the_agent_program_with_its_arguments() {
+        let id = Uuid::new_v4();
+        let extra = vec!["--model".to_owned(), "opus".to_owned()];
+        for agent in Agent::ALL {
+            let spec = agent_spec(agent, AgentLaunch::New(id), &extra, Some("go"), "C:\\r".into(), TerminalSize { cols: 80, rows: 24 }, Environment::new())
+                .expect("a new session is always supported");
+            assert_eq!(spec.program, agent.program());
+            assert_eq!(Some(spec.args), agent.args(AgentLaunch::New(id), &extra, Some("go")));
+        }
+        let claude = agent_spec(Agent::Claude, AgentLaunch::New(id), &extra, None, "C:\\r".into(), TerminalSize { cols: 80, rows: 24 }, Environment::new()).unwrap();
+        assert_eq!(claude.program, "claude");
+        assert_eq!(claude.args, ["--session-id", &id.to_string(), "--model", "opus"]);
+    }
+
+    #[test]
+    fn agent_spec_refuses_a_launch_the_agent_does_not_support() {
+        let refused = agent_spec(Agent::Hermes, AgentLaunch::Continue, &[], None, "C:\\r".into(), TerminalSize { cols: 80, rows: 24 }, Environment::new());
+        assert!(matches!(refused, Err(TerminalError::UnsupportedLaunch("Hermes"))));
+    }
+
+    #[test]
+    fn batch_safe_rejects_cmd_metacharacters() {
+        assert!(batch_safe("fix the login bug"));
+        assert!(!batch_safe("fix \"this\""));
+        assert!(!batch_safe("one\ntwo"));
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -911,27 +983,6 @@ mod tests {
         assert_eq!(default.cwd, cwd);
         let custom = shell_spec(Some("cmd.exe"), cwd, SIZE, Environment::new());
         assert_eq!(custom.program, "cmd.exe");
-    }
-
-    #[test]
-    fn claude_spec_starts_or_resumes_a_session_with_extra_args() {
-        let id = Uuid::new_v4();
-        let extra = vec!["--model".to_owned(), "opus".to_owned()];
-        let new = claude_spec(ClaudeLaunch::New(id), &extra, "C:\\r".into(), SIZE, Environment::new());
-        assert_eq!(new.program, "claude");
-        assert_eq!(new.args, ["--session-id", &id.to_string(), "--model", "opus"]);
-        let resume = claude_spec(ClaudeLaunch::Resume(id), &[], "C:\\r".into(), SIZE, Environment::new());
-        assert_eq!(resume.args, ["--resume", &id.to_string()]);
-    }
-
-    #[test]
-    fn append_prompt_adds_one_operand_after_double_dash_and_skips_blank_prompts() {
-        let id = Uuid::new_v4();
-        let mut spec = claude_spec(ClaudeLaunch::New(id), &[], "C:\\r".into(), SIZE, Environment::new());
-        append_prompt(&mut spec, "  ");
-        assert_eq!(spec.args.len(), 2);
-        append_prompt(&mut spec, "--help me & fix \"this\"");
-        assert_eq!(spec.args, ["--session-id", &id.to_string(), "--", "--help me & fix \"this\""]);
     }
 
     #[test]
@@ -1290,6 +1341,26 @@ mod unix_tests {
 
     fn running(pid: u32) -> bool {
         crate::processes::snapshot().expect("process listing").iter().any(|p| p["pid"] == pid && p["running"] == true)
+    }
+
+    #[test]
+    fn activity_counts_program_output_but_not_replay_input_or_resize() {
+        let dir = tempfile::tempdir().unwrap();
+        let (manager, _exits) = rig();
+        let id = manager.spawn(spec(dir.path(), "printf ready; read line; sleep 5")).unwrap();
+        wait_for(|| manager.activity(id).unwrap().last_output.is_some());
+        let first = manager.activity(id).unwrap();
+        assert_eq!((first.last_input, first.last_resize), (None, None));
+        thread::sleep(Duration::from_millis(50));
+        // Replaying the scrollback to a new listener is not output.
+        manager.attach(id, Box::new(|_| {})).unwrap();
+        assert_eq!(manager.activity(id).unwrap().last_output, first.last_output);
+        manager.resize(id, TerminalSize { cols: 100, rows: 30 }).unwrap();
+        manager.write(id, b"x").unwrap();
+        let after = manager.activity(id).unwrap();
+        assert!(after.last_resize.is_some_and(|resized| Some(resized) > first.last_output));
+        assert!(after.last_input >= after.last_resize);
+        manager.remove(id).unwrap();
     }
 
     #[test]

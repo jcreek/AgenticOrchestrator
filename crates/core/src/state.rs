@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 
+use crate::agent::Agent;
+
 #[derive(Debug, thiserror::Error)]
 pub enum StateError {
     #[error("state directory must be absolute and a home directory must be available")]
@@ -46,6 +48,49 @@ pub struct Workspace {
     pub claude_session_id: Option<String>,
     pub created_worktree: Option<CreatedWorktree>,
     pub notes: String,
+    /// The agent this tab starts; state saved before agents could be chosen means Claude Code.
+    pub agent: Agent,
+    /// Id of the Hermes session the app last started here, which names it for resuming.
+    pub hermes_session_id: Option<String>,
+    /// Agents that have run here and continue their latest session in the folder instead of
+    /// resuming by id.
+    pub continuable: Vec<Agent>,
+}
+
+impl Workspace {
+    /// Whether `agent` has a conversation here to pick up again.
+    pub fn can_resume(&self, agent: Agent) -> bool {
+        match agent {
+            Agent::Claude => self.claude_session_id.is_some(),
+            Agent::Hermes => self.hermes_session_id.is_some(),
+            Agent::Codex => self.continuable.contains(&agent),
+        }
+    }
+
+    /// The saved id `agent` resumes by, if it resumes by id and one is saved.
+    pub fn session_id(&self, agent: Agent) -> Option<&str> {
+        match agent {
+            Agent::Claude => self.claude_session_id.as_deref(),
+            Agent::Hermes => self.hermes_session_id.as_deref(),
+            Agent::Codex => None,
+        }
+    }
+
+    /// Records the id of a session the app has just started with `agent`.
+    pub fn set_session_id(&mut self, agent: Agent, id: String) {
+        match agent {
+            Agent::Claude => self.claude_session_id = Some(id),
+            Agent::Hermes => self.hermes_session_id = Some(id),
+            Agent::Codex => {}
+        }
+    }
+
+    /// Records that `agent` has run here, so a later launch can continue its latest session.
+    pub fn mark_continuable(&mut self, agent: Agent) {
+        if agent.can_continue() && !self.continuable.contains(&agent) {
+            self.continuable.push(agent);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +108,10 @@ pub struct Settings {
     pub shell_program: String,
     pub shell_args: Vec<String>,
     pub extra_claude_args: Vec<String>,
+    pub extra_codex_args: Vec<String>,
+    pub extra_hermes_args: Vec<String>,
+    /// The agent a new session starts with unless another is picked.
+    pub default_agent: Agent,
     pub worktree_root: Option<String>,
     pub post_create_command: Vec<String>,
     pub pre_remove_command: Vec<String>,
@@ -144,6 +193,14 @@ const MAX_ZOOM_PERCENT: u32 = 200;
 const DEFAULT_FONT_SIZE: u32 = 12;
 
 impl Settings {
+    pub fn extra_args(&self, agent: Agent) -> &[String] {
+        match agent {
+            Agent::Claude => &self.extra_claude_args,
+            Agent::Codex => &self.extra_codex_args,
+            Agent::Hermes => &self.extra_hermes_args,
+        }
+    }
+
     pub fn zoom_factor(&self) -> f64 {
         f64::from(self.zoom_percent.clamp(MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT)) / 100.0
     }
@@ -155,6 +212,9 @@ impl Default for Settings {
             shell_program: crate::terminal::default_shell(crate::environment::environment()),
             shell_args: Vec::new(),
             extra_claude_args: Vec::new(),
+            extra_codex_args: Vec::new(),
+            extra_hermes_args: Vec::new(),
+            default_agent: Agent::default(),
             worktree_root: None,
             post_create_command: Vec::new(),
             pre_remove_command: Vec::new(),
@@ -285,9 +345,8 @@ pub fn add_workspace<'a>(
         id: Uuid::new_v4().to_string(),
         name,
         path: real_path,
-        claude_session_id: None,
-        created_worktree: None,
-        notes: String::new(),
+        agent: state.settings.default_agent,
+        ..Workspace::default()
     });
     Ok(&state.workspaces[index])
 }
@@ -390,6 +449,10 @@ mod tests {
 
         assert_eq!(state.workspaces[0].claude_session_id, None);
         assert_eq!(state.workspaces[0].notes, "");
+        assert_eq!(state.workspaces[0].agent, Agent::Claude);
+        assert!(state.workspaces[0].continuable.is_empty());
+        assert_eq!(state.settings.default_agent, Agent::Claude);
+        assert!(state.settings.extra_codex_args.is_empty());
         assert_eq!(state.settings.shell_program, Settings::default().shell_program);
         assert_eq!(state.settings.shell_args, ["-NoLogo"]);
         assert_eq!(state.settings.zoom_percent, 100);
@@ -399,6 +462,29 @@ mod tests {
         assert_eq!(state.settings.default_where, WhereToRun::Worktree);
         assert_eq!(state.settings.diff_layout, DiffLayout::SideBySide);
         assert_eq!(state.settings.changes_layout, ChangesLayout::Tree);
+    }
+
+    #[test]
+    fn each_agent_resumes_from_its_own_record() {
+        let mut workspace = Workspace::default();
+        assert!(Agent::ALL.iter().all(|agent| !workspace.can_resume(*agent)));
+        workspace.set_session_id(Agent::Hermes, "h".into());
+        workspace.mark_continuable(Agent::Codex);
+        workspace.mark_continuable(Agent::Codex);
+        workspace.mark_continuable(Agent::Hermes);
+        assert!(!workspace.can_resume(Agent::Claude));
+        assert!(workspace.can_resume(Agent::Hermes) && workspace.can_resume(Agent::Codex));
+        assert_eq!(workspace.continuable, [Agent::Codex]);
+        assert_eq!(workspace.session_id(Agent::Hermes), Some("h"));
+        assert_eq!(workspace.session_id(Agent::Codex), None);
+    }
+
+    #[test]
+    fn new_workspaces_start_the_default_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = AppState::default();
+        state.settings.default_agent = Agent::Codex;
+        assert_eq!(add_workspace(&mut state, dir.path(), None).unwrap().agent, Agent::Codex);
     }
 
     #[test]
@@ -422,6 +508,9 @@ mod tests {
                 branch: "feature".into(),
             }),
             notes: "Halfway through the login fix.\nNext: tests.".into(),
+            agent: Agent::Hermes,
+            hermes_session_id: Some("h1".into()),
+            continuable: vec![Agent::Codex],
         });
         state.settings.post_create_command = vec!["npm".into(), "ci".into()];
 

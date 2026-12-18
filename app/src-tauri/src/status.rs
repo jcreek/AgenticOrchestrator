@@ -5,6 +5,7 @@ use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use orchestrator_core::agent::Agent;
 use orchestrator_core::status::{self, AgentEntry, SessionStatus};
 use orchestrator_core::{git, terminal};
 use serde::Serialize;
@@ -27,12 +28,13 @@ pub struct WorkspaceStatus {
     // Epoch milliseconds fit a JS number exactly; the u32 override only makes specta export `number`.
     #[specta(type = u32)]
     pub since: u64,
-    /// Set once the Claude process has exited.
+    /// Set once the agent process has exited.
     pub exit_code: Option<u32>,
 }
 
-/// Statuses of workspaces that have a Claude terminal. `unavailable` means the last
-/// `claude agents` call failed, so running sessions keep their previous status.
+/// Statuses of workspaces that have an agent terminal. `unavailable` means the last
+/// `claude agents` call failed, so running Claude Code sessions keep their previous status.
+/// Other agents are followed by their terminal output, which is always available.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type, Event)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusChanged {
@@ -91,13 +93,15 @@ pub fn start_poller(app: AppHandle, woken: Receiver<()>) {
 /// The statuses after this poll, and whether the query has just started failing.
 fn tick(app: &AppHandle) -> (Vec<SessionStatus>, bool) {
     let ctx = app.state_ctx();
-    let agents = if ctx.registry.claude_terminals().values().any(|info| info.running) {
+    let agents = if ctx.registry.agent_terminals().values().any(|info| info.running && reports_status(info)) {
         query_agents()
     } else {
         Some(Vec::new())
     };
     // Taken after the query, which can take seconds, so terminals replaced meanwhile are not used.
-    let claude = ctx.registry.claude_terminals();
+    let claude = ctx.registry.agent_terminals();
+    let now = Instant::now();
+    let mut worked = Vec::new();
     let workspaces = ctx.state().map(|state| state.workspaces).unwrap_or_default();
     let claimed: Vec<&str> = workspaces.iter().filter_map(|workspace| workspace.claude_session_id.as_deref()).collect();
 
@@ -115,9 +119,22 @@ fn tick(app: &AppHandle) -> (Vec<SessionStatus>, bool) {
             folder: workspace.path.to_string_lossy().into_owned(),
             claimed_session_ids: &claimed,
         });
-        let next = next_status(prior, info, tab.as_ref(), agents.as_deref(), viewed.as_deref() == Some(workspace_id.as_str()));
+        let viewed = viewed.as_deref() == Some(workspace_id.as_str());
+        let next = if reports_status(info) {
+            next_status(prior, info, tab.as_ref(), agents.as_deref(), viewed)
+        } else {
+            let activity = ctx.terminals.activity(info.id).unwrap_or_default();
+            status::activity_status(prior, &activity, now, info.running, viewed)
+        };
         if status::newly_needs_user(prior, next) {
-            alerts.push((workspace_id.clone(), next));
+            alerts.push((workspace_id.clone(), next, info.agent.unwrap_or_default()));
+        }
+        // Work means Codex has saved a session here that a later launch can continue.
+        if next == SessionStatus::Working && let Some(agent) = info.agent.filter(|agent| agent.can_continue()) {
+            let ran_before = workspaces.iter().any(|workspace| &workspace.id == workspace_id && workspace.continuable.contains(&agent));
+            if !ran_before {
+                worked.push((workspace_id.clone(), agent));
+            }
         }
         let since = match before {
             Some(entry) if entry.status == next => entry.since,
@@ -136,6 +153,9 @@ fn tick(app: &AppHandle) -> (Vec<SessionStatus>, bool) {
     let snapshot = board.snapshot.clone();
     drop(board);
 
+    for (workspace_id, agent) in worked {
+        let _ = crate::terminals::mark_continuable(&ctx, &workspace_id, agent);
+    }
     if changed {
         let _ = snapshot.emit(app);
     }
@@ -144,6 +164,11 @@ fn tick(app: &AppHandle) -> (Vec<SessionStatus>, bool) {
     }
     let statuses = snapshot.workspaces.values().map(|workspace| workspace.status).collect();
     (statuses, snapshot.unavailable && !previous.unavailable)
+}
+
+/// Whether the terminal's agent reports its own status through `claude agents`.
+fn reports_status(info: &TerminalInfo) -> bool {
+    info.agent.is_none_or(Agent::reports_status)
 }
 
 struct Tab<'a> {
@@ -202,7 +227,7 @@ fn query_agents_with(env: &terminal::Environment) -> Option<Vec<AgentEntry>> {
     status::parse_agents(&json).ok()
 }
 
-fn alert(app: &AppHandle, ctx: &Ctx, alerts: &[(String, SessionStatus)]) {
+fn alert(app: &AppHandle, ctx: &Ctx, alerts: &[(String, SessionStatus, Agent)]) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -210,7 +235,7 @@ fn alert(app: &AppHandle, ctx: &Ctx, alerts: &[(String, SessionStatus)]) {
         return;
     }
     let _ = window.request_user_attention(Some(UserAttentionType::Critical));
-    for (workspace_id, status) in alerts {
+    for (workspace_id, status, agent) in alerts {
         let Ok(workspace) = ctx.workspace(workspace_id) else {
             continue;
         };
@@ -222,11 +247,8 @@ fn alert(app: &AppHandle, ctx: &Ctx, alerts: &[(String, SessionStatus)]) {
             Some(branch) => format!("{group} · {branch}"),
             None => group,
         };
-        let body = if *status == SessionStatus::NeedsPermission {
-            "Claude needs your permission"
-        } else {
-            "Claude needs your input"
-        };
+        let need = if *status == SessionStatus::NeedsPermission { "permission" } else { "input" };
+        let body = format!("{} needs your {need}", agent.display_name());
         let _ = app.notification().builder().title(title).body(body).show();
     }
 }
@@ -273,6 +295,7 @@ mod tests {
             id: TerminalId(1),
             workspace_id: "w".into(),
             kind: TerminalKind::Claude,
+            agent: Some(Agent::Claude),
             running: true,
             exit_code: None,
         }

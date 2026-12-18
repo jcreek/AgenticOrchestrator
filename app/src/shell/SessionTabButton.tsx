@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { AGENT_SHORT } from "../state/agents";
 import type { SessionTab } from "../state/model";
 import { formatInState } from "../state/status";
 import { describeTab, tabText } from "../state/tabStrip";
@@ -20,7 +21,9 @@ export function SessionTabButton({ tab, groupName, merged, active, now, dragging
   const time = p.since === null ? "" : formatInState(now - p.since);
   const flashing = p.needsYou && !active;
   const text = tabText(tab, groupName, merged);
-  const description = describeTab(tab, groupName, p.label, time);
+  // Claude Code tabs stay as they always were; other agents are named so mixed tabs can be told apart.
+  const agent = tab.workspace.agent === "claude" ? null : AGENT_SHORT[tab.workspace.agent];
+  const description = describeTab(tab, groupName, agent ? `${agent} · ${p.label}` : p.label, time);
   const classes = ["tab", active && "tab-active", flashing && "tab-alert", dragging && "tab-dragging", dropTarget && "tab-drop-target"];
   return (
     <button
@@ -37,7 +40,10 @@ export function SessionTabButton({ tab, groupName, merged, active, now, dragging
       {p.flashOnce && !active && <span key={p.since} className={`flash-once flash-${p.kind}`} aria-hidden="true" />}
       <StatusIcon kind={p.kind} />
       <span className="tab-text">
-        <span className={merged ? "tab-name" : "tab-name tab-name-branch"}>{text.primary}</span>
+        <span className="tab-name-row">
+          <span className={merged ? "tab-name" : "tab-name tab-name-branch"}>{text.primary}</span>
+          {agent && <span className="tab-agent">{agent}</span>}
+        </span>
         <span className="tab-status">
           {text.branch !== null && <span className="tab-status-branch">{text.branch}</span>}
           <span className="tab-status-state">

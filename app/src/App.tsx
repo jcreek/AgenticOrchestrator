@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import {
   commands,
   events,
+  type Agent,
   type SessionStatus,
+  type StartMode,
   type Settings_Serialize,
   type StatusChanged_Serialize,
   type TerminalInfo_Serialize,
@@ -31,6 +33,7 @@ import { DEFAULT_LAYOUT, forgetLayout, loadLayout, nextMode, saveLayout, type La
 import { SettingsContext } from "./state/settings";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import type { ClaudeLaunch, SessionTab, Workspace } from "./state/model";
+import { AGENTS, canResume } from "./state/agents";
 import { cycle, groupTabs, moveTab, nextNeedingYou } from "./state/order";
 import { groupFolder } from "./state/paths";
 import { matchShortcut, type Shortcut } from "./state/shortcuts";
@@ -117,7 +120,10 @@ export default function App() {
         state.workspaces.forEach((workspace, index) => {
           const claude = terminals[index].filter((info) => info.kind === "claude");
           const newest = claude[claude.length - 1];
-          if (newest) restored[workspace.id] = { generation: 1, source: { attach: newest.id }, startedAt: 0 };
+          if (newest) {
+            const agent = newest.agent ?? workspace.agent;
+            restored[workspace.id] = { generation: 1, source: { attach: newest.id }, agent, startedAt: 0 };
+          }
           shells[workspace.id] = terminals[index].filter((info) => info.kind === "shell");
         });
         setWorkspaces(state.workspaces);
@@ -242,11 +248,11 @@ export default function App() {
     setActiveId(id);
   };
 
-  const startClaude = useCallback(
-    (id: string, resume: boolean, prompt: string | null = null) =>
+  const startAgent = useCallback(
+    (id: string, agent: Agent, start: StartMode, prompt: string | null = null) =>
       setLaunches((current) => ({
         ...current,
-        [id]: { generation: (current[id]?.generation ?? 0) + 1, source: { resume, prompt }, startedAt: Date.now() },
+        [id]: { generation: (current[id]?.generation ?? 0) + 1, source: { start, prompt }, agent, startedAt: Date.now() },
       })),
     [],
   );
@@ -309,8 +315,19 @@ export default function App() {
 
   const notStarted = ordered.filter((tab) => !launches[tab.id] && !tab.summary?.folderMissing);
   const resumeAll = () => {
-    for (const tab of notStarted) startClaude(tab.id, tab.workspace.claudeSessionId !== null);
+    for (const tab of notStarted) startAgent(tab.id, tab.workspace.agent, canResume(tab.workspace) ? "resume" : "fresh");
   };
+
+  // Resolves once the change is saved or refused, so the banner can hold its start buttons until then.
+  const changeAgent = useCallback((id: string, agent: Agent) => {
+    return commands.setWorkspaceAgent(id, agent).then(
+      (updated) => {
+        listSeq.current += 1;
+        setWorkspaces((current) => current.map((workspace) => (workspace.id === id ? updated : workspace)));
+      },
+      (error: unknown) => setAppError(errorMessage(error)),
+    );
+  }, []);
 
   const jumpId = nextNeedingYou(
     ordered.map((tab) => ({ id: tab.id, kind: tab.presentation.kind, needsYou: tab.presentation.needsYou })),
@@ -396,7 +413,11 @@ export default function App() {
 
   const needYou = ordered.filter((tab) => tab.presentation.needsYou).length;
   const countOf = (...kinds: string[]) => ordered.filter((tab) => kinds.includes(tab.presentation.kind)).length;
-  const missingTools = tools ? (["claude", "git", "code"] as const).filter((tool) => !tools[tool]) : [];
+  // Any one agent is enough; the warning lists them all only when none is installed.
+  const noAgent = tools !== null && AGENTS.every((agent) => !tools[agent]);
+  const missingTools = tools
+    ? [...(noAgent ? AGENTS : []), ...(["git", "code"] as const).filter((tool) => !tools[tool])]
+    : [];
   const knownRepos = [
     ...new Set(Object.values(summaries).flatMap((summary) => (summary.group ? [groupFolder(summary.group.key)] : []))),
   ];
@@ -434,7 +455,8 @@ export default function App() {
           <span className="banner-text">
             <span className="banner-title">Not found on PATH: {missingTools.join(", ")}</span>
             <span className="banner-detail">
-              Sessions need Claude Code (claude) and git. VS Code (code) is only used to open files.
+              Sessions need git and at least one agent: Claude Code (claude), Codex (codex) or Hermes (hermes). VS Code
+              (code) is only used to open files.
             </span>
           </span>
           <button type="button" className="btn btn-sm" onClick={() => setToolsDismissed(true)}>
@@ -482,7 +504,8 @@ export default function App() {
             layout={layouts[tab.id] ?? loadLayout(tab.id, defaultMode)}
             visible={tab.id === activeId}
             onLayout={setLayout}
-            onStart={startClaude}
+            onStart={startAgent}
+            onChangeAgent={changeAgent}
             onClaudeStarted={refreshWorkspaces}
             onClose={closeSession}
             onRemove={removeMissing}
@@ -531,12 +554,14 @@ export default function App() {
           initialRepo={initialRepo}
           worktreeRoot={settings.worktreeRoot}
           defaultWhere={settings.defaultWhere}
+          defaultAgent={settings.defaultAgent}
+          tools={tools}
           onCreated={(workspace, prompt) => {
             listSeq.current += 1;
             setWorkspaces((current) => [...current, workspace]);
             setInitialShells((current) => ({ ...current, [workspace.id]: [] }));
             adopt([workspace], defaultMode);
-            startClaude(workspace.id, false, prompt);
+            startAgent(workspace.id, workspace.agent, "fresh", prompt);
             setActiveId(workspace.id);
           }}
           onClose={() => setDialog(null)}

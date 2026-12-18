@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use orchestrator_core::agent::Agent;
 use orchestrator_core::state::{self, CreatedWorktree, Workspace};
 use orchestrator_core::worktrees::{self, Blocker, CommandOutput};
 use serde::Serialize;
@@ -29,6 +30,7 @@ pub async fn create_worktree(
     repo: RepoRef,
     branch: String,
     base: Option<String>,
+    agent: Option<Agent>,
 ) -> AppResult<CreatedWorkspace> {
     let repo_root = repo.resolve(&app)?;
     let settings = app.state_ctx().state()?.settings;
@@ -42,6 +44,9 @@ pub async fn create_worktree(
                 .last_mut()
                 .ok_or_else(|| AppError::new(ErrorKind::Internal, "workspace was not added"))?;
             added.created_worktree = Some(CreatedWorktree { repo_root, branch });
+            if let Some(agent) = agent {
+                added.agent = agent;
+            }
             Ok(added.clone())
         })?;
         let post_create = configured(&path, &settings.post_create_command);

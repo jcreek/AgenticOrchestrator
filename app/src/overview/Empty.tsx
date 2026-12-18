@@ -10,7 +10,7 @@ export function Empty({ onNewSession }: { onNewSession: () => void }) {
       </svg>
       <h1>No sessions yet</h1>
       <p>
-        Start Claude Code in a repo folder, or in a new git worktree on its own branch. Each session opens as a tab, and
+        Start Claude Code, Codex or Hermes in a repo folder, or in a new git worktree on its own branch. Each session opens as a tab, and
         the tab shows when it needs you.
       </p>
       <button type="button" className="btn btn-primary" onClick={onNewSession} autoFocus>

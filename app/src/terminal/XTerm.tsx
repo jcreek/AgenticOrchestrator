@@ -160,7 +160,7 @@ export function XTerm(props: Props) {
       let pending = launches.get(launchKey);
       const reused = pending !== undefined;
       if (!pending) {
-        pending = commands.terminalOpen(workspaceId, kind, term.cols, term.rows, source.resume, source.prompt, channel);
+        pending = commands.terminalOpen(workspaceId, kind, term.cols, term.rows, source.start, source.prompt, channel);
         launches.set(launchKey, pending);
         pending.catch(() => launches.delete(launchKey));
       }

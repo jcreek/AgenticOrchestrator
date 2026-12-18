@@ -10,7 +10,8 @@ export const commands = {
 	/**  Called only after the quit-event listener is installed. */
 	quitGuardReady: (ready: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("quit_guard_ready", { ready }, options),
 	getState: (options?: InvokeOptions) => __TAURI_INVOKE<AppState_Serialize>("get_state", undefined, options),
-	addWorkspace: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Workspace_Serialize>("add_workspace", { path }, options),
+	/**  Adds a folder as a workspace that starts `agent`, or the default agent from Settings. */
+	addWorkspace: (path: string, agent: Agent | null, options?: InvokeOptions) => __TAURI_INVOKE<Workspace_Serialize>("add_workspace", { path, agent }, options),
 	removeWorkspace: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_workspace", { id }, options),
 	reorderWorkspaces: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_workspaces", { ids }, options),
 	setWorkspaceNotes: (id: string, notes: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_workspace_notes", { id, notes }, options),
@@ -21,7 +22,7 @@ export const commands = {
 	 *  Opens a terminal and streams its raw output bytes to `on_output`. A Claude terminal that is
 	 *  still running is re-attached instead of spawning a second one.
 	 */
-	terminalOpen: (workspaceId: string, kind: TerminalKind, cols: number, rows: number, resume: boolean, prompt: string | null, onOutput: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<TerminalInfo_Serialize>("terminal_open", { workspaceId, kind, cols, rows, resume, prompt, onOutput }, options),
+	terminalOpen: (workspaceId: string, kind: TerminalKind, cols: number, rows: number, start: StartMode, prompt: string | null, onOutput: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<TerminalInfo_Serialize>("terminal_open", { workspaceId, kind, cols, rows, start, prompt, onOutput }, options),
 	/**
 	 *  Replays the scrollback into `on_output`, then streams live output to it instead of any
 	 *  earlier channel.
@@ -33,6 +34,11 @@ export const commands = {
 	/**  Kills the terminal if it is running and forgets it and its scrollback. */
 	terminalClose: (id: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_close", { id }, options),
 	listTerminals: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<TerminalInfo_Serialize[]>("list_terminals", { workspaceId }, options),
+	/**
+	 *  Chooses the agent a workspace starts. Refused while its agent is running, so a tab never
+	 *  shows one agent while another runs.
+	 */
+	setWorkspaceAgent: (workspaceId: string, agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<Workspace_Serialize>("set_workspace_agent", { workspaceId, agent }, options),
 	getStatuses: (options?: InvokeOptions) => __TAURI_INVOKE<StatusChanged_Serialize>("get_statuses", undefined, options),
 	/**  Tells the poller which workspace the user is looking at; finished work there is not "unseen". */
 	setViewedWorkspace: (workspaceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_viewed_workspace", { workspaceId }, options),
@@ -68,7 +74,7 @@ export const commands = {
 	/**  `None` when the file does not exist. */
 	fileVersion: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("file_version", { workspaceId, relPath }, options),
 	/**  Creates a worktree (new branch from `base`, or an existing branch) and adds it as a workspace. */
-	createWorktree: (repo: RepoRef, branch: string, base: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CreatedWorkspace_Serialize>("create_worktree", { repo, branch, base }, options),
+	createWorktree: (repo: RepoRef, branch: string, base: string | null, agent: Agent | null, options?: InvokeOptions) => __TAURI_INVOKE<CreatedWorkspace_Serialize>("create_worktree", { repo, branch, base, agent }, options),
 	/**  Work that removing this worktree would lose; empty when it is safe to remove. */
 	worktreeRemovalBlockers: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<Blocker[]>("worktree_removal_blockers", { workspaceId }, options),
 	/**
@@ -100,6 +106,8 @@ export const events = {
 export const KILLED_EXIT_CODE = 1263094860 as const;
 
 /* Types */
+export type Agent = "claude" | "codex" | "hermes";
+
 /**  The one error shape the UI sees: a stable `kind` to branch on and a message to show. */
 export type AppError = {
 	kind: ErrorKind,
@@ -250,6 +258,10 @@ export type Settings_Deserialize = {
 	shellProgram?: string,
 	shellArgs?: string[],
 	extraClaudeArgs?: string[],
+	extraCodexArgs?: string[],
+	extraHermesArgs?: string[],
+	/**  The agent a new session starts with unless another is picked. */
+	defaultAgent?: Agent,
 	worktreeRoot?: string | null,
 	postCreateCommand?: string[],
 	preRemoveCommand?: string[],
@@ -270,6 +282,10 @@ export type Settings_Serialize = {
 	shellProgram: string,
 	shellArgs: string[],
 	extraClaudeArgs: string[],
+	extraCodexArgs: string[],
+	extraHermesArgs: string[],
+	/**  The agent a new session starts with unless another is picked. */
+	defaultAgent: Agent,
 	worktreeRoot: string | null,
 	postCreateCommand: string[],
 	preRemoveCommand: string[],
@@ -286,15 +302,26 @@ export type Settings_Serialize = {
 	terminalFontWeight: FontWeight,
 };
 
+/**  How the tab's agent is started. */
+export type StartMode = 
+/**  A new conversation. */
+"fresh" | 
+/**  The tab's own conversation, or for Codex its latest session in the folder. */
+"resume" | 
+/**  The agent's own picker of the sessions in the folder (Codex only). */
+"pick";
+
 /**
- *  Statuses of workspaces that have a Claude terminal. `unavailable` means the last
- *  `claude agents` call failed, so running sessions keep their previous status.
+ *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
+ *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
+ *  Other agents are followed by their terminal output, which is always available.
  */
 export type StatusChanged = StatusChanged_Serialize | StatusChanged_Deserialize;
 
 /**
- *  Statuses of workspaces that have a Claude terminal. `unavailable` means the last
- *  `claude agents` call failed, so running sessions keep their previous status.
+ *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
+ *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
+ *  Other agents are followed by their terminal output, which is always available.
  */
 export type StatusChanged_Deserialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Deserialize },
@@ -302,8 +329,9 @@ export type StatusChanged_Deserialize = {
 };
 
 /**
- *  Statuses of workspaces that have a Claude terminal. `unavailable` means the last
- *  `claude agents` call failed, so running sessions keep their previous status.
+ *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
+ *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
+ *  Other agents are followed by their terminal output, which is always available.
  */
 export type StatusChanged_Serialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Serialize },
@@ -323,6 +351,8 @@ export type TerminalInfo_Deserialize = {
 	id: TerminalId,
 	workspaceId: string,
 	kind: TerminalKind,
+	/**  The agent this terminal was started with; `None` for a shell. */
+	agent?: Agent | null,
 	running: boolean,
 	exitCode?: number | null,
 };
@@ -331,11 +361,15 @@ export type TerminalInfo_Serialize = {
 	id: TerminalId,
 	workspaceId: string,
 	kind: TerminalKind,
+	/**  The agent this terminal was started with; `None` for a shell. */
+	agent: Agent | null,
 	running: boolean,
 	exitCode: number | null,
 };
 
-export type TerminalKind = "claude" | "shell";
+export type TerminalKind = 
+/**  The tab's agent: Claude Code, Codex or Hermes. Named for the only agent there once was. */
+"claude" | "shell";
 
 export type Theme = "system" | "light" | "dark" | 
 /**  Dark, with a near-black terminal and editor. */
@@ -343,8 +377,12 @@ export type Theme = "system" | "light" | "dark" |
 
 export type ToolCheck = {
 	claude: boolean,
+	codex: boolean,
+	hermes: boolean,
 	git: boolean,
 	code: boolean,
+	/**  Installed agents that run as Windows batch files, which refuse some prompt characters. */
+	batchAgents: Agent[],
 };
 
 export type Update = {
@@ -364,7 +402,7 @@ export type WorkspaceStatus_Deserialize = {
 	status: SessionStatus,
 	/**  Epoch milliseconds when the workspace entered `status`. */
 	since: number,
-	/**  Set once the Claude process has exited. */
+	/**  Set once the agent process has exited. */
 	exitCode?: number | null,
 };
 
@@ -372,7 +410,7 @@ export type WorkspaceStatus_Serialize = {
 	status: SessionStatus,
 	/**  Epoch milliseconds when the workspace entered `status`. */
 	since: number,
-	/**  Set once the Claude process has exited. */
+	/**  Set once the agent process has exited. */
 	exitCode: number | null,
 };
 
@@ -409,6 +447,15 @@ export type Workspace_Deserialize = {
 	claudeSessionId?: string | null,
 	createdWorktree?: CreatedWorktree_Deserialize | null,
 	notes?: string,
+	/**  The agent this tab starts; state saved before agents could be chosen means Claude Code. */
+	agent?: Agent,
+	/**  Id of the Hermes session the app last started here, which names it for resuming. */
+	hermesSessionId?: string | null,
+	/**
+	 *  Agents that have run here and continue their latest session in the folder instead of
+	 *  resuming by id.
+	 */
+	continuable?: Agent[],
 };
 
 export type Workspace_Serialize = {
@@ -418,6 +465,15 @@ export type Workspace_Serialize = {
 	claudeSessionId: string | null,
 	createdWorktree: CreatedWorktree_Serialize | null,
 	notes: string,
+	/**  The agent this tab starts; state saved before agents could be chosen means Claude Code. */
+	agent: Agent,
+	/**  Id of the Hermes session the app last started here, which names it for resuming. */
+	hermesSessionId: string | null,
+	/**
+	 *  Agents that have run here and continue their latest session in the folder instead of
+	 *  resuming by id.
+	 */
+	continuable: Agent[],
 };
 
 /* Tauri Specta runtime */

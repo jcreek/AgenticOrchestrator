@@ -1,5 +1,6 @@
 //! Runs every `@core` scenario in `features/` against the public core API.
 
+mod agents;
 mod changes;
 mod sessions;
 mod state;
@@ -44,6 +45,8 @@ pub struct CoreWorld {
     commit: Option<String>,
     outside: Option<PathBuf>,
     terminal: Option<terminals::Rig>,
+    /// Program and arguments of the last agent launch.
+    launched: Option<(String, Vec<String>)>,
 }
 
 impl fmt::Debug for CoreWorld {
@@ -75,6 +78,7 @@ impl CoreWorld {
             commit: None,
             outside: None,
             terminal: None,
+            launched: None,
         }
     }
 

@@ -48,12 +48,22 @@ flowchart LR
 - Each terminal uses `portable-pty`: ConPTY plus a Job object on Windows, a PTY plus an owned session and process groups on Unix. Killing, removing or dropping a terminal cleans up the groups in its session, including shell job-control groups. Unix descendants that create a new session can escape this cleanup. Explicit kills preserve the application’s killed exit code independently of OS signal exit status.
 - Sessions live in the backend, not the page. Output goes into a 2 MB scrollback buffer and to the attached sink. Attaching replays the scrollback, then streams live, so a tab switch or a webview reload never loses a terminal.
 - Output reaches xterm.js as raw bytes over a Tauri `Channel`. The first chunk after idle is sent at once; later output is batched for up to 8 ms or 64 KB.
-- Terminals start with the app's environment minus variables that belong to a parent terminal or Claude Code session (for example `NO_COLOR`, `WT_SESSION`, `CLAUDECODE`), plus `TERM` and `COLORTERM`.
-- A workspace has at most one Claude terminal, started as `claude --session-id <uuid>` or `claude --resume <uuid>`, and any number of shells.
+- Terminals start with the app's environment minus variables that belong to a parent terminal, Claude Code or Codex session (for example `NO_COLOR`, `WT_SESSION`, `CLAUDECODE`, `CODEX_SANDBOX`), plus `TERM` and `COLORTERM`.
+- A workspace has at most one agent terminal and any number of shells. Each workspace stores its agent (`Workspace.agent`, Claude Code for state saved before agents existed). The default for new sessions is a setting, and the agent can be switched only while nothing is running. `crates/core/src/agent.rs` builds each command line as an argument array:
+
+| Agent | Start fresh | Resume |
+|---|---|---|
+| Claude Code | `claude --session-id <uuid> [extra] [-- <prompt>]` | `claude --resume <uuid>` (saved in `claudeSessionId`) |
+| Codex | `codex [extra] [-- <prompt>]` | `codex [extra] resume --last`: the latest Codex session in the working folder. Offered once a Codex session has done work here (`continuable`). "Pick a session…" runs `codex [extra] resume`, Codex's own picker of the sessions started in the working folder; it is always offered. Hermes gets no picker: `hermes sessions browse` lists every project's sessions. |
+| Hermes | `hermes chat --continue agentic-orchestrator-<uuid> --create-if-missing [extra] [--query=<prompt>]` | `hermes chat --continue agentic-orchestrator-<uuid> --no-restore-cwd` (saved in `hermesSessionId`) |
+
+  Hermes's own `--continue` with no name picks its most recent session anywhere, so the app never uses it. Instead it names each Hermes session. Hermes records a title given with `--create-if-missing` as user-set, so auto-titling never replaces it. `--query` on a terminal seeds the interactive session with its first turn. Hermes does not run natively on Windows. If an agent's program resolves to a Windows batch file (an npm `.cmd` shim), New Session refuses a starting prompt that the batch file could not take safely.
 
 ## Status
 
-The poller runs `claude agents --json`, matches each entry to a workspace by the session id the app assigned, and feeds the result through a small state machine in `status.rs`. The front end receives one `status-changed` event when anything changes.
+Claude Code reports its own status. Codex and Hermes cannot, so their tabs follow terminal output instead; see "Agents without a status source" below.
+
+The poller runs `claude agents --json` (only while a Claude Code terminal is running), matches each entry to a workspace by the session id the app assigned, and feeds the result through a small state machine in `status.rs`. The front end receives one `status-changed` event when anything changes.
 
 | Reported by Claude Code | Shown as |
 |---|---|
@@ -68,6 +78,25 @@ The poller runs `claude agents --json`, matches each entry to a workspace by the
 Claude Code can list a running session under a new id (seen when a session became `kind: "background"`). When no entry has the workspace's id, the poller uses the only entry in the workspace's folder that no other workspace claims. With none, or more than one, the session keeps its last status.
 
 If the query fails, running sessions keep their last status and the UI marks status as unknown.
+
+### Agents without a status source
+
+For Codex and Hermes, the terminal records three times, all taken at the PTY reader:
+- when the program last wrote output (replaying scrollback to a new listener does not count)
+- when the current run of output began
+- when the terminal was last typed into or resized
+
+`status::activity_status` maps these onto the same states:
+
+| Terminal output | Shown as |
+|---|---|
+| a run of output lasting 1 s or more, beyond 500 ms after a keystroke or resize | Working |
+| a short burst (startup banner, redraw) or output within 500 ms of a keystroke or resize | no change |
+| no output for 3 s, after working, tab not in view | Finished |
+| no output for 3 s | Idle |
+| process exited | Exited, or Crashed for a non-zero exit code |
+
+These tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
 
 ## Files and git
 

@@ -195,6 +195,7 @@ unit test does not count as a smoke pass.
 - [ ] Monaco loads its worker without CSP/worker errors; editing, diffing, scrolling and saving work. Inspect the debug console for worker and clipboard failures.
 - [ ] Scrollbars and tab overflow remain usable; the tab strip has no visible scrollbar. Check system and custom terminal fonts.
 - [ ] With the app unfocused, trigger permission/input/finished states through the stub; verify notifications and attention behaviour with macOS notifications enabled, and usable behaviour when permission is denied.
+- [ ] Agents: start one tab each with Claude Code, Codex and Hermes, with and without a starting prompt, and check the right program runs. In a background Codex or Hermes tab, sustained output shows Working, then Finished after about 3 s of quiet. Switching tabs, resizing the window and typing must not flip an idle Codex or Hermes tab to Working, and an idle agent's own animation must not keep it Working. Stop each tab: Codex offers "Continue latest session", Hermes and Claude Code offer "Resume conversation" and land in the same conversation. "Pick a session…" on a Codex tab lists only that folder's Codex sessions. Switch a stopped tab's agent from the banner, start it fresh, and check that state saved by 0.3.3 opens with every tab as Claude Code.
 - [ ] New-worktree previews use `/` with default and custom roots, including a root-directory override. Windows path preview unit tests remain green.
 
 ### Validation record — 2026-11-17

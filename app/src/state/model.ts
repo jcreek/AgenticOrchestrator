@@ -1,4 +1,4 @@
-import type { Workspace_Serialize, WorkspaceSummary_Serialize } from "../bindings";
+import type { Agent, StartMode, Workspace_Serialize, WorkspaceSummary_Serialize } from "../bindings";
 import type { Presentation } from "./status";
 
 export type Workspace = Workspace_Serialize;
@@ -17,11 +17,13 @@ export interface SessionTab {
   number: number | null;
 }
 
-export type ClaudeSource = { attach: number } | { resume: boolean; prompt: string | null };
+export type ClaudeSource = { attach: number } | { start: StartMode; prompt: string | null };
 
 export interface ClaudeLaunch {
   generation: number;
   source: ClaudeSource;
+  /** The agent this launch runs, which the tab's agent may since have been changed from. */
+  agent: Agent;
   /** Epoch ms; an exit reported from before this belongs to the previous launch. */
   startedAt: number;
 }

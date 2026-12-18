@@ -54,6 +54,11 @@
   height: 24px;
 }
 
+.select-sm {
+  height: 24px;
+  font-family: var(--font-ui);
+}
+
 .btn-primary {
   border: 0;
   background: var(--color-accent);

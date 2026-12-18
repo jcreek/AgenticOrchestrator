@@ -1,4 +1,6 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use crate::terminal::Activity;
 
 use serde::{Deserialize, Serialize};
 
@@ -119,6 +121,51 @@ pub fn next_status(previous: SessionStatus, observed: Observed, tab_is_viewed: b
     }
 }
 
+/// No output for this long means an agent followed by its output has finished its turn.
+pub const ACTIVITY_QUIET: Duration = Duration::from_secs(3);
+/// Output this soon after a keystroke or resize is taken as echo or redraw, not the agent's work.
+pub const ECHO_WINDOW: Duration = Duration::from_millis(500);
+/// A run of output must last this long to count as work, so a one-off redraw or banner does not.
+pub const SUSTAINED_OUTPUT: Duration = Duration::from_secs(1);
+
+/// What a terminal's output says about an agent that does not report its own status, or `None`
+/// when it says nothing new.
+pub fn observe_activity(activity: &Activity, now: Instant) -> Option<Observed> {
+    let last_output = activity.last_output?;
+    if now.saturating_duration_since(last_output) > ACTIVITY_QUIET {
+        return Some(Observed::Idle);
+    }
+    let prompted = activity.last_input.max(activity.last_resize);
+    if prompted.is_some_and(|prompted| last_output <= prompted + ECHO_WINDOW) {
+        return None;
+    }
+    let run_start = activity.output_run_start.unwrap_or(last_output);
+    (last_output.saturating_duration_since(run_start) >= SUSTAINED_OUTPUT).then_some(Observed::Busy)
+}
+
+/// Status of an agent terminal followed by its output: an exited process is `Exited`; otherwise
+/// sustained output is `Working`, and quiet afterwards is finished, or idle once viewed.
+pub fn activity_status(
+    previous: SessionStatus,
+    activity: &Activity,
+    now: Instant,
+    running: bool,
+    tab_is_viewed: bool,
+) -> SessionStatus {
+    if !running {
+        return SessionStatus::Exited;
+    }
+    match observe_activity(activity, now) {
+        Some(observed) => next_status(previous, observed, tab_is_viewed),
+        None if previous == SessionStatus::Exited => SessionStatus::Starting,
+        None => when_viewed_if(previous, tab_is_viewed),
+    }
+}
+
+fn when_viewed_if(status: SessionStatus, viewed: bool) -> SessionStatus {
+    if viewed { when_viewed(status) } else { status }
+}
+
 /// The status once the user looks at the tab: finished work stops being unseen.
 pub fn when_viewed(status: SessionStatus) -> SessionStatus {
     if status == SessionStatus::DoneUnseen { SessionStatus::Idle } else { status }
@@ -171,6 +218,57 @@ pub fn next_needing_attention(statuses: &[SessionStatus], current: usize) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(base: Instant, millis: u64) -> Option<Instant> {
+        Some(base + Duration::from_millis(millis))
+    }
+
+    /// Output from `run_start` to `last_output` milliseconds after `base`.
+    fn output(base: Instant, run_start: u64, last_output: u64) -> Activity {
+        Activity { output_run_start: at(base, run_start), last_output: at(base, last_output), ..Activity::default() }
+    }
+
+    #[test]
+    fn sustained_output_is_work_and_quiet_after_it_is_finished_or_idle() {
+        let base = Instant::now();
+        let working = output(base, 0, 1500);
+        let now = base + Duration::from_millis(1600);
+        assert_eq!(activity_status(SessionStatus::Starting, &working, now, true, false), SessionStatus::Working);
+        let later = base + Duration::from_millis(1500) + ACTIVITY_QUIET + Duration::from_millis(1);
+        assert_eq!(activity_status(SessionStatus::Working, &working, later, true, false), SessionStatus::DoneUnseen);
+        assert_eq!(activity_status(SessionStatus::Working, &working, later, true, true), SessionStatus::Idle);
+    }
+
+    #[test]
+    fn a_short_burst_such_as_a_startup_banner_is_not_work() {
+        let base = Instant::now();
+        let banner = output(base, 0, 200);
+        assert_eq!(activity_status(SessionStatus::Starting, &banner, base + Duration::from_millis(300), true, false), SessionStatus::Starting);
+        let quiet = base + Duration::from_secs(4);
+        assert_eq!(activity_status(SessionStatus::Starting, &banner, quiet, true, false), SessionStatus::Idle);
+    }
+
+    #[test]
+    fn echo_and_redraw_after_typing_or_resizing_are_not_work() {
+        let base = Instant::now();
+        let now = base + Duration::from_millis(2100);
+        let typed = Activity { last_input: at(base, 1800), ..output(base, 0, 2000) };
+        assert_eq!(activity_status(SessionStatus::Idle, &typed, now, true, false), SessionStatus::Idle);
+        let resized = Activity { last_resize: at(base, 1900), ..output(base, 0, 2000) };
+        assert_eq!(activity_status(SessionStatus::DoneUnseen, &resized, now, true, false), SessionStatus::DoneUnseen);
+        let answered = Activity { last_input: at(base, 100), ..output(base, 700, 2000) };
+        assert_eq!(activity_status(SessionStatus::Idle, &answered, now, true, false), SessionStatus::Working);
+    }
+
+    #[test]
+    fn an_ended_process_is_exited_and_no_output_yet_keeps_its_status() {
+        let base = Instant::now();
+        let working = output(base, 0, 1500);
+        assert_eq!(activity_status(SessionStatus::Working, &working, base, false, false), SessionStatus::Exited);
+        let silent = Activity::default();
+        assert_eq!(activity_status(SessionStatus::Starting, &silent, base, true, false), SessionStatus::Starting);
+        assert_eq!(activity_status(SessionStatus::Exited, &silent, base, true, false), SessionStatus::Starting);
+    }
 
     #[test]
     fn viewing_a_tab_clears_finished_and_nothing_else() {

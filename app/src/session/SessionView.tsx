@@ -1,6 +1,6 @@
 import { shortcutHints } from "../state/shortcuts";
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { commands, type AppError, type TerminalInfo_Serialize, type WorkspaceStatus_Serialize } from "../bindings";
+import { commands, type Agent, type AppError, type StartMode, type TerminalInfo_Serialize, type WorkspaceStatus_Serialize } from "../bindings";
 import { NotesDialog } from "../dialogs/NotesDialog";
 import { toAppError } from "../ide/errors";
 import { IdePane } from "../ide/IdePane";
@@ -21,7 +21,8 @@ interface Props {
   layout: Layout;
   visible: boolean;
   onLayout: (id: string, layout: Layout) => void;
-  onStart: (id: string, resume: boolean) => void;
+  onStart: (id: string, agent: Agent, start: StartMode) => void;
+  onChangeAgent: (id: string, agent: Agent) => Promise<void>;
   onClaudeStarted: () => void;
   onClose: (id: string) => void;
   onRemove: (id: string) => void;
@@ -160,7 +161,8 @@ export const SessionView = memo(function SessionView(props: Props) {
         status={props.status}
         unavailable={props.unavailable}
         launch={props.launch}
-        onStart={(resume) => props.onStart(id, resume)}
+        onStart={(start) => props.onStart(id, workspace.agent, start)}
+        onChangeAgent={(agent) => props.onChangeAgent(id, agent)}
         onRemove={() => props.onRemove(id)}
         onRetryStatus={props.onRetryStatus}
       />
@@ -174,6 +176,7 @@ export const SessionView = memo(function SessionView(props: Props) {
           <TerminalPane
             workspaceId={id}
             launch={props.launch}
+            agent={workspace.agent}
             initialShells={props.initialShells}
             visible={visible && layout.mode !== "ide"}
             onClaudeStarted={props.onClaudeStarted}

@@ -36,6 +36,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             terminals::terminal_kill,
             terminals::terminal_close,
             terminals::list_terminals,
+            terminals::set_workspace_agent,
             status::get_statuses,
             status::set_viewed_workspace,
             git::workspace_summary,

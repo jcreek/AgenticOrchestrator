@@ -3,6 +3,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use orchestrator_core::agent::Agent;
 use orchestrator_core::state::{self, AppState, Settings, Theme, Workspace};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -150,10 +151,17 @@ pub async fn get_state(app: AppHandle) -> AppResult<AppState> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn add_workspace(app: AppHandle, path: String) -> AppResult<Workspace> {
+/// Adds a folder as a workspace that starts `agent`, or the default agent from Settings.
+pub async fn add_workspace(app: AppHandle, path: String, agent: Option<Agent>) -> AppResult<Workspace> {
     blocking(move || {
         app.state_ctx().mutate(|state| {
-            Ok(state::add_workspace(state, &PathBuf::from(path), None)?.clone())
+            let added = state::add_workspace(state, &PathBuf::from(path), None)?.id.clone();
+            let workspace = state.workspaces.iter_mut().find(|workspace| workspace.id == added);
+            let workspace = workspace.ok_or_else(|| AppError::new(ErrorKind::Internal, "workspace was not added"))?;
+            if let Some(agent) = agent {
+                workspace.agent = agent;
+            }
+            Ok(workspace.clone())
         })
     })
     .await

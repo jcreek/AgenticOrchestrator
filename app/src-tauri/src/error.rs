@@ -119,7 +119,7 @@ impl From<TerminalError> for AppError {
             TerminalError::NotFound(_) => ErrorKind::NotFound,
             TerminalError::Exited(_) => ErrorKind::TerminalExited,
             TerminalError::MissingDirectory(_) => ErrorKind::NotADirectory,
-            TerminalError::UnsafeBatchArgument(_) => ErrorKind::InvalidArgument,
+            TerminalError::UnsafeBatchArgument(_) | TerminalError::UnsupportedLaunch(_) => ErrorKind::InvalidArgument,
             TerminalError::Pty(_) | TerminalError::Io(_) => ErrorKind::Io,
             #[cfg(windows)]
             TerminalError::Job(_) => ErrorKind::Io,
