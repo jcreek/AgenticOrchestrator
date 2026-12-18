@@ -1,6 +1,6 @@
 # Agentic Orchestrator
 
-A Windows and macOS desktop app for running many Claude Code sessions at once. Each session gets a tab, one per repo folder or git worktree, and the tab shows whether Claude is working, waiting for input, waiting for permission, finished or idle. Each tab has the Claude terminal, extra shells, and a small IDE pane for reading what changed, editing a file and committing.
+A Windows and macOS desktop app for running many coding-agent sessions at once. Each session gets a tab, one per repo folder or git worktree, and runs [Claude Code](https://code.claude.com), [Codex](https://github.com/openai/codex) or [Hermes Agent](https://hermes-agent.nousresearch.com/). The tab shows whether the agent is working, waiting for you, finished or idle. Each tab has the agent's terminal, extra shells, and a small IDE pane for reading what changed, editing a file and committing.
 
 Windows is the established desktop platform. macOS app behaviour and packaging are implemented, with native validation tracked separately. Linux core support is implemented; desktop validation remains in progress. See the [roadmap](docs/roadmap.md).
 
@@ -44,20 +44,21 @@ To upgrade, quit the app (which stops its terminals), then replace the app in Ap
 
 | To | You need |
 |---|---|
-| Use the app | Windows 11 or macOS, [Claude Code](https://code.claude.com) (`claude`) and `git` on PATH. `code` (VS Code) is optional. |
+| Use the app | Windows 11 or macOS, `git` and at least one agent on PATH: [Claude Code](https://code.claude.com) (`claude`), [Codex](https://github.com/openai/codex) (`codex`) or [Hermes Agent](https://github.com/NousResearch/hermes-agent) (`hermes`, macOS and Linux only). `code` (VS Code) is optional. |
 | Build it (the repository launchers do this) | Also Rust stable via [rustup](https://rustup.rs), Node 24 and pnpm. Windows: Visual Studio Build Tools with the C++ workload. macOS: Xcode Command Line Tools (`xcode-select --install`). |
 
-The app shows a banner at startup if `claude`, `git` or `code` is missing.
+The app shows a banner at startup if `git` or `code` is missing, or if no agent is installed. An agent that is not found on PATH is marked in New Session but can still be picked, since starting it reports the real error.
 
 ## Use
 
 On macOS, use Cmd instead of Ctrl for app shortcuts, including Cmd+N/J/0/1–9/backslash/S and Cmd+Enter for form submission. Tab cycling remains Ctrl+Tab/Ctrl+Shift+Tab. Cmd+W closes a session even in a terminal; terminal Ctrl+W deletes a word.
 
 1. Press `Ctrl+N` and pick a repository.
-2. Choose where to run: in the repo folder on its current branch, or in a new worktree on its own branch. Worktrees are created beside the repo in `<repo>.worktrees/<branch>` (backslashes on Windows).
-3. Claude Code starts in the new tab. A folder you have not used with Claude Code before stops at its trust prompt; the tab says "Check terminal".
+2. Choose the agent: Claude Code, Codex or Hermes. The default is set in Settings.
+3. Choose where to run: in the repo folder on its current branch, or in a new worktree on its own branch. Worktrees are created beside the repo in `<repo>.worktrees/<branch>` (backslashes on Windows).
+4. The agent starts in the new tab, with the starting prompt if you gave one. A folder you have not used with Claude Code before stops at its trust prompt; the tab says "Check terminal".
 
-The tab colour and icon show what the session is doing. A repo with one session is a single tab named after the repo; a repo with several gets a group label with one tab per branch. Drag a tab onto another to re-order them; dropping onto a tab of a different repo moves the whole group. When there are more tabs than fit, scroll the strip with the mouse wheel or open the overflow button at its right-hand end, which lists every session and shows how many hidden ones need you.
+The tab colour and icon show what the session is doing, and Codex and Hermes tabs carry the agent's name beside the tab name. A repo with one session is a single tab named after the repo; a repo with several gets a group label with one tab per branch. Drag a tab onto another to re-order them; dropping onto a tab of a different repo moves the whole group. When there are more tabs than fit, scroll the strip with the mouse wheel or open the overflow button at its right-hand end, which lists every session and shows how many hidden ones need you.
 
 When a session needs you and the window is in the background, the app requests a notification and OS attention. Native macOS notification behaviour remains part of the pending smoke checklist.
 
@@ -70,22 +71,39 @@ When a session needs you and the window is in the background, the app requests a
 | `Ctrl+N` | New session |
 | `Ctrl+W` | Close session (outside a terminal; inside one it goes to the shell) |
 | `Ctrl+\` | Cycle the layout: terminal, both, IDE |
-| `Shift+Enter` | New line in Claude's prompt |
+| `Shift+Enter` | New line in Claude Code's prompt |
 
 **The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list.
 
 **Closing a session** in a worktree the app created offers three choices: keep the worktree, commit everything and remove it, or discard and remove it. The app lists what would be lost first. It never deletes a branch.
 
-**After a restart** each tab offers "Resume conversation" or "Start fresh", and the overview has "Resume all".
+**After a restart** each tab offers to pick up its conversation or start fresh, and the overview has "Resume all". While a tab's agent is not running, its banner can also switch the tab to another agent.
+
+## Agents
+
+Each tab runs one agent, chosen when the session is created. The app starts it with a fixed argument list and resumes it like this:
+
+| Agent | Resume | Status |
+|---|---|---|
+| Claude Code | "Resume conversation" reopens the tab's own conversation by its session id | From `claude agents --json`: working, needs permission, needs input, finished, idle |
+| Codex | "Continue latest session" runs `codex resume --last`, the latest Codex session in the tab's folder. "Pick a session…" opens Codex's own list of the sessions in that folder | From terminal output |
+| Hermes | "Resume conversation" reopens the tab's own session, which the app names `agentic-orchestrator-<id>` | From terminal output |
+
+For Codex and Hermes, the app reads status from the terminal: output that keeps arriving for a second or more is Working, and about three seconds of quiet afterwards is Finished (Idle if you are looking at the tab). Typing, resizing and switching tabs do not count as work. These agents cannot report that they need you, so a Codex approval prompt shows as Finished; check finished tabs with `Ctrl+J`.
+
+Hermes is never resumed with its plain `--continue`, because that picks the latest Hermes session from any project.
 
 ## Settings and data
 
-State is stored in `%LOCALAPPDATA%\AgenticOrchestrator\state.json`: the workspace list, Claude session ids and settings. State uses `~/Library/Application Support/AgenticOrchestrator/state.json` on macOS and `$XDG_DATA_HOME/AgenticOrchestrator/state.json` (falling back to `~/.local/share`) on Linux. Set `AGENTIC_ORCHESTRATOR_STATE_DIR` to an absolute directory to isolate state on any platform. Use Settings for the available options; edit other settings in the file while the app is closed.
+State is stored in `%LOCALAPPDATA%\AgenticOrchestrator\state.json`: the workspace list, each tab's agent and session ids, and settings. State uses `~/Library/Application Support/AgenticOrchestrator/state.json` on macOS and `$XDG_DATA_HOME/AgenticOrchestrator/state.json` (falling back to `~/.local/share`) on Linux. Set `AGENTIC_ORCHESTRATOR_STATE_DIR` to an absolute directory to isolate state on any platform. Use Settings for the available options; edit other settings in the file while the app is closed.
 
 | Setting | Meaning | Default |
 |---|---|---|
 | `shellProgram`, `shellArgs` | The shell for extra terminals | Windows: `pwsh.exe`; Unix: executable `$SHELL`, then `/bin/zsh` (macOS) or `/bin/bash` (Linux) |
+| `defaultAgent` | Agent for new sessions: `claude`, `codex` or `hermes` (also in Settings) | `claude` |
 | `extraClaudeArgs` | Arguments added to every `claude` launch | none |
+| `extraCodexArgs` | Arguments added to every `codex` launch, e.g. `["-m", "<model>"]` | none |
+| `extraHermesArgs` | Arguments added to every `hermes chat` launch | none |
 | `worktreeRoot` | Folder for new worktrees | `<repo>.worktrees` beside the repo |
 | `postCreateCommand` | Command run in a new worktree, as an argument list, e.g. `["pnpm", "install"]` | none |
 | `preRemoveCommand` | Command run before a worktree is removed | none |
@@ -98,7 +116,9 @@ To copy untracked files such as `.env` into new worktrees, list them one per lin
 - Only sessions started in the app are tracked.
 - Agents in different worktrees of one repo can still collide on fixed ports, a shared database or build caches.
 - A worktree with initialised submodules, or one that contains another worktree, cannot be removed from the app.
-- With an npm-installed Claude Code, a starting prompt containing `" & | < > ^ % !` is refused. Start without a prompt and type it in.
+- On Windows, with an npm-installed Claude Code or Codex, a starting prompt containing `" & | < > ^ % !` or a line break is refused. Start without a prompt and type it in.
+- Hermes does not run natively on Windows.
+- "Continue latest session" for Codex continues the newest Codex session in the folder, including one started outside the app.
 
 ## Troubleshooting
 
@@ -108,7 +128,8 @@ To copy untracked files such as `.env` into new worktrees, list them one per lin
 | The launcher's build fails with "Access is denied" on the `.exe` | The app is still running. Close it and run the launcher again. |
 | Double-clicking does nothing | The app is already open; only one copy runs at a time. Look for it on the taskbar or Dock. |
 | A tab stays on "Check terminal" | Claude Code is waiting at a prompt the app cannot see, usually the folder trust prompt. Answer it in the terminal. |
-| Tabs show "Status unknown" | `claude agents --json` failed or timed out. The terminals still work; status returns when the command does. |
+| Tabs show "Status unknown" | `claude agents --json` failed or timed out. This affects Claude Code tabs only. The terminals still work; status returns when the command does. |
+| A Codex or Hermes tab shows Finished while the agent is still thinking | The agent printed nothing for about three seconds. The tab returns to Working when output resumes. |
 | The app says the state file cannot be read | `state.json` is damaged. The app will not overwrite it. Fix or delete the file while the app is closed. |
 
 ## More
