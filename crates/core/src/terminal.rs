@@ -1260,6 +1260,7 @@ mod tests {
             writer: Mutex::new(None),
             job: Job::new().expect("job"),
             output: Mutex::new(Output::default()),
+            activity: Mutex::new(Activity::default()),
         };
         let (sink, collected) = collector();
         lock(&session.output).attach(sink);
@@ -1306,7 +1307,7 @@ mod tests {
     fn claude_version_runs_through_the_manager() {
         let (manager, exits) = manager();
         let mut spec = cmd(&["--version"]);
-        spec.program = CLAUDE_PROGRAM.into();
+        spec.program = crate::agent::Agent::Claude.program().into();
         let id = manager.spawn(spec).expect("spawn claude");
         let (sink, collected) = collector();
         manager.attach(id, sink).expect("attach");
