@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor";
 import { commands } from "../bindings";
 import { editorFontOptions, useSettings } from "../state/settings";
 import { canSave, diskDecision, editorReducer, initialDoc } from "./editorState";
 import { describeError, toAppError } from "./errors";
 import { type MonacoModule, usePoll } from "./hooks";
+import { ImagePreview } from "./ImageView";
 import { Banner, Message } from "./parts";
+import { type PreviewKind, svgUrl } from "./preview";
 import { languageFor } from "./view";
+
+const MarkdownPreview = lazy(() => import("./MarkdownPreview").then((module) => ({ default: module.MarkdownPreview })));
 
 const VERSION_POLL_MS = 2000;
 
@@ -16,12 +20,15 @@ export interface EditTarget {
   focus: boolean;
 }
 
-export function EditView({ m, workspaceId, path, visible, target, onDirty, onCursorLine, onSaved, onOpenInVscode }: {
+export function EditView({ m, workspaceId, path, visible, target, preview, onOpenFile, onDirty, onCursorLine, onSaved, onOpenInVscode }: {
   m: MonacoModule;
   workspaceId: string;
   path: string;
   visible: boolean;
   target: EditTarget | null;
+  /** Shows the text, with any unsaved edits, as a page or picture in place of the editor. */
+  preview: PreviewKind | null;
+  onOpenFile: (path: string) => void;
   onDirty: (dirty: boolean) => void;
   onCursorLine: (line: number) => void;
   onSaved: () => void;
@@ -117,6 +124,16 @@ export function EditView({ m, workspaceId, path, visible, target, onDirty, onCur
     editorRef.current?.updateOptions({ fontSize, lineHeight });
   }, [fontSize, lineHeight, m, path, load]);
 
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  useEffect(() => {
+    const model = editorRef.current?.getModel();
+    if (!preview || doc.phase !== "ready" || !model) return setPreviewed(null);
+    const show = () => setPreviewed(model.getValue());
+    show();
+    const changed = model.onDidChangeContent(show);
+    return () => changed.dispose();
+  }, [preview, doc.phase]);
+
   const reached = useRef<EditTarget | null>(null);
   useEffect(() => {
     const editor = editorRef.current;
@@ -161,7 +178,15 @@ export function EditView({ m, workspaceId, path, visible, target, onDirty, onCur
       {doc.phase === "ready" && doc.error && (
         <Banner tone="error" title="Could not save" detail={doc.error.message} actions={[{ label: "Retry", onClick: () => void save(false) }]} />
       )}
-      <div ref={hostRef} className="ide-monaco" hidden={failure !== null} />
+      <div ref={hostRef} className="ide-monaco" hidden={failure !== null || preview !== null} />
+      {previewed !== null && preview === "markdown" && (
+        <Suspense fallback={<Message title="Loading preview…" />}>
+          <MarkdownPreview workspaceId={workspaceId} path={path} text={previewed} onOpenFile={onOpenFile} />
+        </Suspense>
+      )}
+      {previewed !== null && preview === "svg" && (
+        <ImagePreview path={path} source={svgUrl(previewed)} />
+      )}
       {failure && <Message alert {...describeError(failure)} actions={vscode} />}
     </div>
   );

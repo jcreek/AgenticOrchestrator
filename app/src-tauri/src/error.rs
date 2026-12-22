@@ -72,7 +72,7 @@ impl From<FileError> for AppError {
             FileError::OutsideWorkspace | FileError::InvalidName | FileError::GitDirectory => {
                 ErrorKind::OutsideWorkspace
             }
-            FileError::IsDirectory => ErrorKind::InvalidArgument,
+            FileError::IsDirectory | FileError::NotImage => ErrorKind::InvalidArgument,
             FileError::TooLarge => ErrorKind::TooLarge,
             FileError::NotText => ErrorKind::NotText,
             FileError::Conflict => ErrorKind::Conflict,

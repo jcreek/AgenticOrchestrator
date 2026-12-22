@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use orchestrator_core::files::{self, DirEntry, FileContent};
+use orchestrator_core::files::{self, DirEntry, FileContent, ImageContent};
 use orchestrator_core::search::{self, FileList, TextQuery, TextResults};
 use tauri::AppHandle;
 
@@ -21,6 +21,13 @@ pub async fn list_dir(app: AppHandle, workspace_id: String, rel_path: String) ->
 pub async fn read_file(app: AppHandle, workspace_id: String, rel_path: String) -> AppResult<FileContent> {
     let root = app.state_ctx().root(&workspace_id)?;
     blocking(move || Ok(files::read_file(&root, &rel_path)?)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn read_image(app: AppHandle, workspace_id: String, rel_path: String) -> AppResult<ImageContent> {
+    let root = app.state_ctx().root(&workspace_id)?;
+    blocking(move || Ok(files::read_image(&root, &rel_path)?)).await
 }
 
 /// Saves atomically and returns the new version. Pass the version from `readFile` to save an

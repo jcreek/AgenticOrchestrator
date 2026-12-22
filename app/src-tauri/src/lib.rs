@@ -58,6 +58,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             git::list_branches,
             files::list_dir,
             files::read_file,
+            files::read_image,
             files::write_file,
             files::file_version,
             files::list_files,

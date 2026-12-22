@@ -5,13 +5,16 @@ import { DiffView } from "./DiffView";
 import { type EditTarget, EditView } from "./EditView";
 import { toAppError } from "./errors";
 import { useMonaco } from "./hooks";
+import { ImageView } from "./ImageView";
 import { Message } from "./parts";
+import { previewKind } from "./preview";
 import type { Marker } from "./diffNotes";
 import type { NoteTarget } from "./reviewNotes";
 import type { ChangeRow } from "./status";
 import type { ReviewNotes } from "./useReviewNotes";
 
-export type ViewMode = "diff" | "edit";
+/** `preview` shows the file being edited as a page or picture. */
+export type ViewMode = "diff" | "edit" | "preview";
 
 export interface OpenFile {
   path: string;
@@ -22,7 +25,7 @@ export interface OpenFile {
   target?: EditTarget;
 }
 
-export function EditorPanel({ workspaceId, open, row, base, visible, review, footer, onView, onDirty, onSaved }: {
+export function EditorPanel({ workspaceId, open, row, base, visible, review, footer, onView, onOpenFile, onDirty, onSaved }: {
   workspaceId: string;
   open: OpenFile | null;
   /** The open file's row in the current changes list, if it has changes. */
@@ -32,10 +35,11 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
   review: ReviewNotes;
   footer: ReactNode;
   onView: (view: ViewMode) => void;
+  onOpenFile: (path: string) => void;
   onDirty: (dirty: boolean) => void;
   onSaved: () => void;
 }) {
-  const { monaco, failed } = useMonaco(visible && open !== null);
+  const { monaco, failed } = useMonaco(visible && open !== null && previewKind(open.path) !== "image");
   const { settings, update } = useSettings();
   const { diffLayout } = settings;
   const [dirty, setDirty] = useState(false);
@@ -82,10 +86,16 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
 
   const deleted = row?.kind === "deleted";
   let label = "Editing";
-  if (open.view === "diff") label = base ? `Diff against ${base}` : "Diff against HEAD";
+  const kind = previewKind(open.path);
+  const image = kind === "image";
+  if (image) label = "Image";
+  else if (open.view === "preview") label = "Preview";
+  else if (open.view === "diff") label = base ? `Diff against ${base}` : "Diff against HEAD";
 
   let body;
-  if (failed) body = <Message alert title="The editor failed to load" detail={failed} />;
+  if (image && deleted) body = <Message title="Deleted image" />;
+  else if (image) body = <ImageView key={open.path} workspaceId={workspaceId} path={open.path} visible={visible} onOpenInVscode={openInVscode} />;
+  else if (failed) body = <Message alert title="The editor failed to load" detail={failed} />;
   else if (!monaco) body = <Message title="Loading editor…" />;
   else if (open.view === "diff")
     body = (
@@ -114,6 +124,8 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
         path={open.path}
         visible={visible}
         target={open.target ?? null}
+        preview={open.view === "preview" ? kind : null}
+        onOpenFile={onOpenFile}
         onDirty={reportDirty}
         onCursorLine={onCursorLine}
         onSaved={onSaved}
@@ -127,7 +139,7 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
         <span className="ide-file-path" title={open.path}>
           <bdi>{open.path}</bdi>
         </span>
-        {open.view === "edit" && dirty && (
+        {open.view !== "diff" && dirty && (
           <span className="ide-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes">
             ●
           </span>
@@ -139,7 +151,7 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
             {vscodeError.message}
           </span>
         )}
-        {open.view === "diff" && (
+        {open.view === "diff" && !image && (
           <div role="group" aria-label="Diff view" className="ide-segmented">
             <button type="button" aria-pressed={diffLayout === "sideBySide"} onClick={() => update({ diffLayout: "sideBySide" })}>
               Side by side
@@ -149,11 +161,17 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
             </button>
           </div>
         )}
-        {open.view === "diff" ? (
+        {kind && !image && open.view !== "preview" && !deleted && (
+          <button type="button" className="ide-button" onClick={() => onView("preview")}>
+            Preview
+          </button>
+        )}
+        {image ? null : open.view !== "edit" ? (
           <button type="button" className="ide-button" disabled={deleted} title={deleted ? "Deleted files cannot be edited" : undefined} onClick={() => onView("edit")}>
             Edit file
           </button>
-        ) : (
+        ) : null}
+        {!image && open.view !== "diff" && (
           <button type="button" className="ide-button" onClick={() => onView("diff")}>
             View diff
           </button>

@@ -4,6 +4,7 @@ import { EditorPanel, type OpenFile, type ViewMode } from "./EditorPanel";
 import { FileTree } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
 import { useVisible } from "./hooks";
+import { previewKind } from "./preview";
 import { type ChangeRow, formatCounts, rowFor, totals } from "./status";
 import { ReviewPanel } from "./ReviewPanel";
 import { useChanges } from "./useChanges";
@@ -26,6 +27,9 @@ export interface FileRequest {
 
 const TABS = ["changes", "files", "search"] as const;
 type Tab = (typeof TABS)[number];
+
+/** Pictures open as pictures, including an SVG, whose text is one button away. */
+const firstView = (path: string, view: ViewMode): ViewMode => (previewKind(path) === "svg" ? "preview" : view);
 
 export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = null }: IdePaneProps) {
   const dirtyChange = useRef(onDirtyChange);
@@ -50,7 +54,9 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
       if (reveal || target) setOpen({ path, view, reveal, target });
       return;
     }
-    if (dirty.current && !window.confirm("Discard unsaved changes?")) return;
+    // The preview shows the edits, so going between it and the editor loses nothing.
+    const sameEditor = open?.path === path && open.view !== "diff" && view !== "diff";
+    if (dirty.current && !sameEditor && !window.confirm("Discard unsaved changes?")) return;
     setOpen({ path, view, reveal, target });
   };
 
@@ -58,12 +64,12 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
   useEffect(() => {
     if (!request || requested.current === request) return;
     requested.current = request;
-    openFile(request.path, "edit", { target: { line: null, focus: true } });
+    openFile(request.path, firstView(request.path, "edit"), { target: { line: null, focus: true } });
   });
 
   const firstRow = changes.rows[0];
   useEffect(() => {
-    if (!open && firstRow) setOpen({ path: firstRow.path, view: "diff" });
+    if (!open && firstRow) setOpen({ path: firstRow.path, view: firstRow.kind === "deleted" ? "diff" : firstView(firstRow.path, "diff") });
   }, [open, firstRow]);
 
   const onDirty = useCallback((value: boolean) => {
@@ -73,7 +79,7 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
 
   const onSelectChange = (row: ChangeRow) => {
     if (open?.path === row.path) return;
-    openFile(row.path, "diff");
+    openFile(row.path, row.kind === "deleted" ? "diff" : firstView(row.path, "diff"));
   };
 
   const onTabKey = (event: KeyboardEvent) => {
@@ -129,7 +135,7 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
             active={visible && tab === "files"}
             refreshSignal={treeSignal}
             selectedPath={open?.path ?? null}
-            onOpen={(path) => openFile(path, "edit")}
+            onOpen={(path) => openFile(path, firstView(path, "edit"))}
           />
         </div>
         <div role="tabpanel" id={`${ids}-search-panel`} aria-labelledby={`${ids}-search-tab`} className="ide-panel" hidden={tab !== "search"}>
@@ -148,6 +154,7 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
         visible={visible}
         review={review}
         footer={<ReviewPanel review={review} onOpen={({ path, side, startLine, endLine }) => openFile(path, "diff", { reveal: { side, startLine, endLine } })} />}
+        onOpenFile={(path) => openFile(path, firstView(path, previewKind(path) === "markdown" ? "preview" : "edit"))}
         onView={(view) => open && openFile(open.path, view)}
         onDirty={onDirty}
         onSaved={onSaved}

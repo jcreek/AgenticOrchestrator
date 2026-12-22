@@ -138,6 +138,12 @@ The formats were last checked on 2026-12-22 with Claude Code 2.1.355, Codex 0.17
 - Git runs through the git CLI with argument arrays, never a shell string. User-supplied paths and refs are passed so they cannot be read as options.
 - Worktrees are created beside the repo in `<repo>.worktrees\<branch>`. Removal is offered only for worktrees the app created. It lists what would be lost, removes only if that list is unchanged when the user confirms, never deletes a branch, and refuses worktrees that contain submodules or another worktree.
 
+## Previews
+
+- `read_image` (`files.rs`) returns PNG, JPEG, GIF, WebP and SVG files as `data:` URLs through the same path checks as text. They are only used in `<img>`, where an SVG cannot run scripts or load anything.
+- Markdown is rendered with `marked` and sanitised with DOMPurify (`MarkdownPreview.tsx`). Scripts, styles, forms, frames and event handlers are removed. Remote images are never requested; the content security policy blocks them as well.
+- Clicks on links never navigate the app's window. `linkTarget` (`preview.ts`) allows web addresses, headings and files in the workspace.
+
 ## Review notes
 
 Notes live in the front end until sent (`reviewNotes.ts`, `useReviewNotes.ts`). `send_review_notes` turns them into one prompt (`review.rs`) and pastes it into the agent's terminal without a final Enter. Three things keep that safe:

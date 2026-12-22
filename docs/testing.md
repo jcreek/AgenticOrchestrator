@@ -149,6 +149,11 @@ unit test does not count as a smoke pass.
 - [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L41)
 - [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L50)
 
+**preview.feature**
+
+- [ ] [A changed image opens as an image](../features/preview.feature#L19)
+- [ ] [Reading Markdown as a page, with nothing in it running or loaded from the web](../features/preview.feature#L27)
+
 **review.feature**
 
 - [ ] [Sending a note pastes it into Claude's prompt](../features/review.feature#L27)

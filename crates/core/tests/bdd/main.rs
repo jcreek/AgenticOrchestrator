@@ -2,6 +2,7 @@
 
 mod agents;
 mod changes;
+mod preview;
 mod review;
 mod search;
 mod sessions;
@@ -55,7 +56,7 @@ pub struct CoreWorld {
     usage: Option<AgentUsage>,
     review_notes: Vec<ReviewNote>,
     prompt: Option<String>,
-    /// What the last search found.
+    /// What the last search found, or the image last opened.
     found: Vec<String>,
 }
 

@@ -69,6 +69,7 @@ export const commands = {
 	listBranches: (repo: RepoRef, options?: InvokeOptions) => __TAURI_INVOKE<Branches_Serialize>("list_branches", { repo }, options),
 	listDir: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<DirEntry[]>("list_dir", { workspaceId, relPath }, options),
 	readFile: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<FileContent>("read_file", { workspaceId, relPath }, options),
+	readImage: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<ImageContent>("read_image", { workspaceId, relPath }, options),
 	/**
 	 *  Saves atomically and returns the new version. Pass the version from `readFile` to save an
 	 *  existing file, or `null` to create a new one; either fails with `conflict` rather than
@@ -271,6 +272,12 @@ export type FileList = {
 };
 
 export type FontWeight = "normal" | "medium" | "semiBold";
+
+export type ImageContent = {
+	/**  The image as a `data:` URL, for an `<img>`, where an SVG cannot run scripts or load anything. */
+	dataUrl: string,
+	version: string,
+};
 
 export type LayoutMode = "terminal" | "both" | "ide";
 
