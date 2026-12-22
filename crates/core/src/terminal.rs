@@ -21,6 +21,7 @@ mod job;
 use job::{Job, join_job};
 
 use crate::agent::{Agent, AgentLaunch};
+use crate::program_status::{ProgramStatus, ProgramStatusReader};
 
 pub fn default_shell(env: &Environment) -> String {
     #[cfg(windows)]
@@ -120,6 +121,8 @@ pub struct Activity {
     pub output_run_start: Option<Instant>,
     pub last_input: Option<Instant>,
     pub last_resize: Option<Instant>,
+    /// The status the program last reported about itself, if it reports one.
+    pub reported: Option<ProgramStatus>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -408,13 +411,14 @@ impl Session {
         Ok(())
     }
 
-    fn record_output(&self, now: Instant) {
+    fn record_output(&self, now: Instant, reported: Option<ProgramStatus>) {
         let mut activity = lock(&self.activity);
         let continues = activity.last_output.is_some_and(|last| now.saturating_duration_since(last) <= OUTPUT_RUN_GAP);
         if !continues {
             activity.output_run_start = Some(now);
         }
         activity.last_output = Some(now);
+        activity.reported = reported;
     }
 
     fn write_input(&self, bytes: &[u8]) -> Result<(), TerminalError> {
@@ -601,6 +605,7 @@ fn is_batch_file(program: &OsStr) -> bool {
 
 fn read_output(mut reader: Box<dyn Read + Send>, session: &Session, chunks: &Sender<Vec<u8>>) {
     let mut buffer = vec![0u8; READ_BUFFER_BYTES];
+    let mut program_status = ProgramStatusReader::default();
     #[cfg(windows)]
     let mut answered_cursor_query = false;
     while let Ok(read) = reader.read(&mut buffer) {
@@ -620,7 +625,7 @@ fn read_output(mut reader: Box<dyn Read + Send>, session: &Session, chunks: &Sen
         if chunk.is_empty() {
             continue;
         }
-        session.record_output(Instant::now());
+        session.record_output(Instant::now(), program_status.read(&chunk));
         if chunks.send(chunk).is_err() {
             break;
         }
@@ -1342,6 +1347,18 @@ mod unix_tests {
 
     fn running(pid: u32) -> bool {
         crate::processes::snapshot().expect("process listing").iter().any(|p| p["pid"] == pid && p["running"] == true)
+    }
+
+    #[test]
+    fn a_status_the_program_reports_is_kept_until_it_reports_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let (manager, _exits) = rig();
+        let script = r"printf '\033]7501;state=blocked:app=codex:kind=permission\033\\'; read line; printf '\033]7501;state=done:app=codex\007'; sleep 5";
+        let id = manager.spawn(spec(dir.path(), script)).unwrap();
+        wait_for(|| manager.activity(id).unwrap().reported == Some(ProgramStatus::NeedsPermission));
+        manager.write(id, b"y\n").unwrap();
+        wait_for(|| manager.activity(id).unwrap().reported == Some(ProgramStatus::Idle));
+        manager.remove(id).unwrap();
     }
 
     #[test]

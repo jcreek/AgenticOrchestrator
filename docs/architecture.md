@@ -63,7 +63,7 @@ flowchart LR
 
 ## Status
 
-Claude Code reports its own status. Codex and Hermes cannot, so their tabs follow terminal output instead; see "Agents without a status source" below.
+Claude Code reports its own status. Codex and Hermes report theirs through the terminal; see "Status from the terminal" below.
 
 The poller runs `claude agents --json` (only while a Claude Code terminal is running), matches each entry to a workspace by the session id the app assigned, and feeds the result through a small state machine in `status.rs`. The front end receives one `status-changed` event when anything changes.
 
@@ -81,9 +81,20 @@ Claude Code can list a running session under a new id (seen when a session becam
 
 If the query fails, running sessions keep their last status and the UI marks status as unknown.
 
-### Agents without a status source
+### Status from the terminal
 
-For Codex and Hermes, the terminal records three times, all taken at the PTY reader:
+Codex and Hermes send OSC 7501 reports (`ESC ] 7501 ; state=…:kind=…:id=… ST`) by default. `program_status.rs` reads them at the PTY reader, across split reads, and keeps only the state; message text is ignored and never logged. A report can name a record, such as Codex's startup trust dialog. A record that is waiting for the user wins; otherwise the program's own record decides.
+
+| Reported | Shown as |
+|---|---|
+| `working` | Working |
+| `blocked`, `kind=permission` | Needs permission |
+| `blocked`, any other kind | Waiting for input |
+| `idle`, `done`, `error` | Finished, or Idle once viewed |
+
+Checked on 2026-12-22: Codex 0.179.0 live for its trust prompt, working and error, and in its source for approvals; Hermes 1.0.7 in its source only.
+
+With no report (an older version, reports turned off, or a pseudo console that drops them) the tab follows output instead. The terminal records three times, all taken at the PTY reader:
 - when the program last wrote output (replaying scrollback to a new listener does not count)
 - when the current run of output began
 - when the terminal was last typed into or resized
@@ -98,7 +109,7 @@ For Codex and Hermes, the terminal records three times, all taken at the PTY rea
 | no output for 3 s | Idle |
 | process exited | Exited, or Crashed for a non-zero exit code |
 
-These tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
+Without reports, tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
 
 ## Plan usage
 

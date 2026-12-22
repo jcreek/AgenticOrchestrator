@@ -48,7 +48,7 @@ impl Agent {
     }
 
     /// Whether the agent's own CLI reports session status (`claude agents --json`); the others
-    /// are followed by their terminal output instead.
+    /// are followed through their terminal instead.
     pub fn reports_status(self) -> bool {
         self == Agent::Claude
     }

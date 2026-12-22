@@ -343,14 +343,14 @@ export type StartMode =
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged = StatusChanged_Serialize | StatusChanged_Deserialize;
 
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged_Deserialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Deserialize },
@@ -360,7 +360,7 @@ export type StatusChanged_Deserialize = {
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged_Serialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Serialize },

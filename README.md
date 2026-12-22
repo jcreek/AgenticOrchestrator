@@ -86,10 +86,12 @@ Each tab runs one agent, chosen when the session is created. The app starts it w
 | Agent | Resume | Status |
 |---|---|---|
 | Claude Code | "Resume conversation" reopens the tab's own conversation by its session id | From `claude agents --json`: working, needs permission, needs input, finished, idle |
-| Codex | "Continue latest session" runs `codex resume --last`, the latest Codex session in the tab's folder. "Pick a session…" opens Codex's own list of the sessions in that folder | From terminal output |
-| Hermes | "Resume conversation" reopens the tab's own session, which the app names `agentic-orchestrator-<id>` | From terminal output |
+| Codex | "Continue latest session" runs `codex resume --last`, the latest Codex session in the tab's folder. "Pick a session…" opens Codex's own list of the sessions in that folder | Reported by Codex in its terminal |
+| Hermes | "Resume conversation" reopens the tab's own session, which the app names `agentic-orchestrator-<id>` | Reported by Hermes in its terminal |
 
-For Codex and Hermes, the app reads status from the terminal: output that keeps arriving for a second or more is Working, and about three seconds of quiet afterwards is Finished (Idle if you are looking at the tab). Typing, resizing and switching tabs do not count as work. These agents cannot report that they need you, so a Codex approval prompt shows as Finished; check finished tabs with `Ctrl+J`.
+Codex and Hermes report their status through the terminal (OSC 7501), so their tabs show Working, Needs permission, Waiting for input and Finished like Claude Code's. Nothing needs turning on: both do this by default. In Hermes, `display.program_status: false` turns it off.
+
+A version that sends no reports is followed by its output instead: output that keeps arriving for a second or more is Working, and about three seconds of quiet afterwards is Finished (Idle if you are looking at the tab). Typing, resizing and switching tabs do not count as work. Such a tab cannot show that it needs you, so an approval prompt looks Finished; check finished tabs with `Ctrl+J`.
 
 Hermes is never resumed with its plain `--continue`, because that picks the latest Hermes session from any project.
 
@@ -135,7 +137,7 @@ To copy untracked files such as `.env` into new worktrees, list them one per lin
 | Double-clicking does nothing | The app is already open; only one copy runs at a time. Look for it on the taskbar or Dock. |
 | A tab stays on "Check terminal" | Claude Code is waiting at a prompt the app cannot see, usually the folder trust prompt. Answer it in the terminal. |
 | Tabs show "Status unknown" | `claude agents --json` failed or timed out. This affects Claude Code tabs only. The terminals still work; status returns when the command does. |
-| A Codex or Hermes tab shows Finished while the agent is still thinking | The agent printed nothing for about three seconds. The tab returns to Working when output resumes. |
+| A Codex or Hermes tab shows Finished while the agent is still thinking | This version of the agent does not report its status, and it printed nothing for about three seconds. The tab returns to Working when output resumes. Updating the agent can help. |
 | Usage shows a dash for an agent | Select it to see why. Limits are reported only for a Claude or ChatGPT plan login, not an API key, and Hermes needs a provider that reports usage. Updating the agent can help. |
 | The app says the state file cannot be read | `state.json` is damaged. The app will not overwrite it. Fix or delete the file while the app is closed. |
 
