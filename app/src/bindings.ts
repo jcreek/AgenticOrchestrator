@@ -31,6 +31,8 @@ export const commands = {
 	terminalWrite: (id: TerminalId, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_write", { id, data }, options),
 	/**  Pastes the notes into the workspace's agent as one prompt, without submitting it. */
 	sendReviewNotes: (workspaceId: string, notes: ReviewNote[], options?: InvokeOptions) => __TAURI_INVOKE<null>("send_review_notes", { workspaceId, notes }, options),
+	/**  Types the quoted paths of files dropped on a terminal, without pressing Enter. */
+	dropFiles: (id: TerminalId, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("drop_files", { id, paths }, options),
 	terminalResize: (id: TerminalId, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_resize", { id, cols, rows }, options),
 	terminalKill: (id: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_kill", { id }, options),
 	/**  Kills the terminal if it is running and forgets it and its scrollback. */

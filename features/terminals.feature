@@ -69,3 +69,26 @@ Feature: Terminals
     Given a session open in repository "alpha"
     When I press Ctrl+W outside the terminal
     Then I am asked "Close main?"
+
+  @core
+  Scenario Outline: Files dropped on a terminal become quoted paths
+    When "<path>" is dropped on a terminal running <program>
+    Then "<text>" is typed
+
+    Examples:
+      | path              | program | text                  |
+      | /tmp/shot.png     | zsh     | /tmp/shot.png         |
+      | /tmp/my $(id).png | zsh     | '/tmp/my $(id).png'   |
+      | C:\\my files\\a.png | pwsh  | 'C:\\my files\\a.png' |
+
+  @core
+  Scenario: A dropped file whose name would press Enter is refused
+    When a file with a line break in its name is dropped on a terminal
+    Then nothing is typed
+
+  @ui
+  Scenario: Finding text in a terminal's output
+    Given a session open in repository "alpha"
+    And I type "needle" into Claude's terminal in "alpha"
+    When I press Ctrl+Shift+F and type "needle"
+    Then the find box counts at least 1 match

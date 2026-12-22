@@ -3,8 +3,9 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
 
 use orchestrator_core::agent::{Agent, AgentLaunch};
+use orchestrator_core::dropped::{Quoting, dropped_text};
 use orchestrator_core::review::{self, ReviewError, ReviewNote};
-use orchestrator_core::terminal::{self, TerminalId, TerminalManager, TerminalSize, TerminalSpec};
+use orchestrator_core::terminal::{self, TerminalError, TerminalId, TerminalManager, TerminalSize, TerminalSpec};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, State};
@@ -301,6 +302,24 @@ pub async fn terminal_attach(app: AppHandle, id: TerminalId, on_output: Channel<
 #[specta::specta]
 pub async fn terminal_write(app: AppHandle, id: TerminalId, data: String) -> AppResult<()> {
     blocking(move || Ok(app.state_ctx().terminals.write(id, data.as_bytes())?)).await
+}
+
+/// Types the quoted paths of files dropped on a terminal, without pressing Enter.
+#[tauri::command]
+#[specta::specta]
+pub async fn drop_files(app: AppHandle, id: TerminalId, paths: Vec<String>) -> AppResult<()> {
+    blocking(move || {
+        let ctx = app.state_ctx();
+        let settings = ctx.state()?.settings;
+        let shell = (ctx.registry.kind(id) == Some(TerminalKind::Shell)).then_some(settings.shell_program.as_str());
+        let text = dropped_text(&paths, Quoting::for_program(shell))?;
+        match ctx.terminals.paste(id, &text) {
+            // The text has no line breaks or control characters, so typing it is as safe.
+            Err(TerminalError::PasteUnsupported) => Ok(ctx.terminals.write(id, text.as_bytes())?),
+            pasted => Ok(pasted?),
+        }
+    })
+    .await
 }
 
 /// Pastes the notes into the workspace's agent as one prompt, without submitting it.

@@ -44,6 +44,11 @@ export function primaryModifier(event: Pick<KeyLike, "ctrlKey" | "metaKey" | "al
   return !event.altKey && (target === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 }
 
+/** Find in the terminal's output. Ctrl+F belongs to the shell, so other platforms add Shift. */
+export function terminalFind(event: KeyLike, target: Platform = platform): boolean {
+  return event.key.toLowerCase() === "f" && primaryModifier(event, target) && event.shiftKey === (target !== "macos");
+}
+
 export function submitShortcut(event: KeyLike, target: Platform = platform): boolean {
   return event.key === "Enter" && !event.shiftKey && primaryModifier(event, target);
 }

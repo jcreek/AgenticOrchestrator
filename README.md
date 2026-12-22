@@ -72,6 +72,9 @@ When a session needs you and the window is in the background, the app requests a
 | `Ctrl+W` | Close session (outside a terminal; inside one it goes to the shell) |
 | `Ctrl+\` | Cycle the layout: terminal, both, IDE |
 | `Shift+Enter` | New line in Claude Code's prompt |
+| `Ctrl+Shift+F` (macOS `Cmd+F`) | Find in the terminal's output |
+
+**In a terminal**, hold `Ctrl` (macOS `Cmd`) and click a web address to open it in your browser; hovering shows where a link really goes. Drop files or images on a terminal to type their quoted paths. Nothing is sent until you press Enter.
 
 **The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list.
 

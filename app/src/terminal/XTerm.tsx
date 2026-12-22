@@ -1,16 +1,21 @@
 import { terminalClipboard } from "../state/shortcuts";
 import { Channel } from "@tauri-apps/api/core";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, events, type TerminalInfo_Serialize, type TerminalKind } from "../bindings";
 import type { ClaudeSource } from "../state/model";
 import { errorMessage } from "../state/errors";
 import { clampFontSize, useSettings } from "../state/settings";
-import { matchShortcut } from "../state/shortcuts";
+import { matchShortcut, terminalFind } from "../state/shortcuts";
 import { chunkText } from "./chunk";
+import { FindBar } from "./FindBar";
+import { useFileDrop } from "./fileDrop";
+import { linkHint, openLink } from "./links";
 import { TERMINAL_FONT_WEIGHTS, terminalFontFamily } from "./font";
 import { OSC52, osc52Text } from "./osc52";
 import { onThemeChange, terminalTheme } from "./theme";
@@ -61,6 +66,10 @@ export function XTerm(props: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const [search, setSearch] = useState<SearchAddon | null>(null);
+  // Counts up on each press of the shortcut, so that pressing it again selects the text to find.
+  const [finding, setFinding] = useState(0);
+  const idRef = useRef<number | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
   const { settings, terminalFont } = useSettings();
@@ -74,6 +83,10 @@ export function XTerm(props: Props) {
     const { workspaceId, kind, launchKey, source } = propsRef.current;
     const mount = mountRef.current;
     if (!mount) return;
+    const hint = (uri: string | null) => {
+      if (uri === null) mount.removeAttribute("title");
+      else mount.title = linkHint(uri);
+    };
     const term = new Terminal({
       ...fontRef.current,
       lineHeight: 1.5,
@@ -81,12 +94,16 @@ export function XTerm(props: Props) {
       scrollback: 10_000,
       minimumContrastRatio: WCAG_AA_TEXT_CONTRAST,
       theme: terminalTheme(),
-      linkHandler: { activate: () => undefined },
+      linkHandler: { activate: openLink, hover: (_, uri) => hint(uri), leave: () => hint(null) },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11";
+    term.loadAddon(new WebLinksAddon(openLink, { hover: (_, uri) => hint(uri), leave: () => hint(null) }));
+    const finder = new SearchAddon();
+    term.loadAddon(finder);
+    setSearch(finder);
     term.open(mount);
     termRef.current = term;
     fitRef.current = fit;
@@ -121,6 +138,11 @@ export function XTerm(props: Props) {
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
       if (matchShortcut(event, true)) return false;
+      if (terminalFind(event)) {
+        event.preventDefault();
+        setFinding((count) => count + 1);
+        return false;
+      }
       if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
         send("\n");
         return false;
@@ -172,6 +194,7 @@ export function XTerm(props: Props) {
       (connected) => {
         if (disposed) return;
         id = connected;
+        idRef.current = connected;
         resize(term.cols, term.rows);
         propsRef.current.onStarted?.(connected);
         const early = earlyExits.get(connected);
@@ -244,5 +267,33 @@ export function XTerm(props: Props) {
     };
   }, [props.visible]);
 
-  return <div className="xterm-mount" ref={mountRef} />;
+  const drop = useFileDrop(mountRef, props.visible, async (paths) => {
+    if (idRef.current === null) return;
+    await commands.dropFiles(idRef.current, paths);
+    termRef.current?.focus();
+  });
+
+  return (
+    <>
+      <div className={drop.over ? "xterm-mount is-drop-target" : "xterm-mount"} ref={mountRef} />
+      {finding > 0 && search && (
+        <FindBar
+          search={search}
+          focusKey={finding}
+          onClose={() => {
+            setFinding(0);
+            termRef.current?.focus();
+          }}
+        />
+      )}
+      {drop.error && (
+        <div className="term-drop-error" role="alert">
+          <span>{drop.error}</span>
+          <button type="button" className="btn-plain" onClick={drop.dismiss}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
 }

@@ -61,6 +61,9 @@ flowchart LR
 
   Hermes's own `--continue` with no name picks its most recent session anywhere, so the app never uses it. Instead it names each Hermes session. Hermes records a title given with `--create-if-missing` as user-set, so auto-titling never replaces it. `--query` on a terminal seeds the interactive session with its first turn. Hermes does not run natively on Windows. If an agent's program resolves to a Windows batch file (an npm `.cmd` shim), New Session refuses a starting prompt that the batch file could not take safely.
 
+- Files dropped on a terminal are typed as paths quoted for its shell (`dropped.rs`). A name with control characters is refused, since a line break would press Enter.
+- Links open in the default browser on Ctrl/Cmd+click only, and only `http` and `https` addresses: the front end checks (`links.ts`) and the opener permission allows nothing else.
+
 ## Status
 
 Claude Code reports its own status. Codex and Hermes report theirs through the terminal; see "Status from the terminal" below.

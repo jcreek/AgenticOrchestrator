@@ -34,6 +34,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             terminals::terminal_attach,
             terminals::terminal_write,
             terminals::send_review_notes,
+            terminals::drop_files,
             terminals::terminal_resize,
             terminals::terminal_kill,
             terminals::terminal_close,

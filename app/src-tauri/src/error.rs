@@ -1,3 +1,4 @@
+use orchestrator_core::dropped::UnsafeName;
 use orchestrator_core::files::FileError;
 use orchestrator_core::git::GitError;
 use orchestrator_core::review::ReviewError;
@@ -122,6 +123,12 @@ impl From<ReviewError> for AppError {
             ReviewError::Starting | ReviewError::WaitingForUser => ErrorKind::Conflict,
         };
         from(kind, &error)
+    }
+}
+
+impl From<UnsafeName> for AppError {
+    fn from(error: UnsafeName) -> Self {
+        from(ErrorKind::InvalidArgument, &error)
     }
 }
 

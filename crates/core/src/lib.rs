@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod cli;
+pub mod dropped;
 pub mod environment;
 pub mod files;
 pub mod fonts;

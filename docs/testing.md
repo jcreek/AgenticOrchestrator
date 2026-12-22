@@ -183,6 +183,7 @@ unit test does not count as a smoke pass.
 - [ ] [A shell that exits straight away shows as exited](../features/terminals.feature#L47)
 - [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L54)
 - [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L61)
+- [ ] [Finding text in a terminal's output](../features/terminals.feature#L90)
 
 **usage.feature**
 
@@ -195,6 +196,8 @@ unit test does not count as a smoke pass.
 
 ### Native window and WebKit checks
 
+- [ ] Drop a file from Finder on a terminal, at 100% and 125% zoom: its path is typed there, and a drop on the IDE pane types nothing. Drop a screenshot on Claude Code and check it attaches the image.
+- [ ] Cmd+click a web address in a terminal: it opens in the default browser.
 - [ ] Traffic lights remain visible and clickable in loading, error and ready screens, with no duplicate HTML window controls or overlap with tabs.
 - [ ] Drag the title bar; minimise/restore, maximise and enter/leave fullscreen. Restore geometry after restarting.
 - [ ] Cmd+Q, app-menu Quit and Dock > Quit show the existing confirmation for running sessions and unsaved edits, including while minimised. Cancel preserves processes, buffers and edits. Repeated requests keep one confirmation. Confirm exits once and kills child processes.
