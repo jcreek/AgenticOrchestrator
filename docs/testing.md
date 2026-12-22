@@ -144,10 +144,26 @@ unit test does not count as a smoke pass.
 **many_sessions.feature**
 
 - [ ] [A repository with one session shows one tab named after it; more sessions get a group label](../features/many_sessions.feature#L7)
-- [ ] [The window controls stay fully visible and usable with many sessions open](../features/many_sessions.feature#L15)
-- [ ] [Sessions that do not fit are listed in the overflow menu](../features/many_sessions.feature#L28)
-- [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L41)
-- [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L50)
+- [ ] [The window controls stay fully visible and usable with many sessions open](../features/many_sessions.feature#L26)
+- [ ] [Sessions that do not fit are listed in the overflow menu](../features/many_sessions.feature#L39)
+- [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L52)
+- [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L61)
+
+**preview.feature**
+
+- [ ] [A changed image opens as an image](../features/preview.feature#L19)
+- [ ] [Reading Markdown as a page, with nothing in it running or loaded from the web](../features/preview.feature#L27)
+
+**review.feature**
+
+- [ ] [Sending a note pastes it into Claude's prompt](../features/review.feature#L27)
+- [ ] [Closing a session with unsent notes warns](../features/review.feature#L37)
+
+**search.feature**
+
+- [ ] [Opening a search result at its line](../features/search.feature#L28)
+- [ ] [Going to a file by name](../features/search.feature#L37)
+- [ ] [Going to a session by name](../features/search.feature#L43)
 
 **sessions.feature**
 
@@ -158,7 +174,7 @@ unit test does not count as a smoke pass.
 
 **state.feature**
 
-- [ ] [The app reports an unreadable state file and never overwrites it](../features/state.feature#L21)
+- [ ] [The app reports an unreadable state file and never overwrites it](../features/state.feature#L23)
 
 **status.feature**
 
@@ -176,8 +192,9 @@ unit test does not count as a smoke pass.
 - [ ] [Output is kept when the window reloads](../features/terminals.feature#L31)
 - [ ] [Closing a session ends Claude Code and everything started in its shells](../features/terminals.feature#L40)
 - [ ] [A shell that exits straight away shows as exited](../features/terminals.feature#L47)
-- [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L54)
-- [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L61)
+- [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L61)
+- [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L68)
+- [ ] [Finding text in a terminal's output](../features/terminals.feature#L90)
 
 **usage.feature**
 
@@ -190,6 +207,8 @@ unit test does not count as a smoke pass.
 
 ### Native window and WebKit checks
 
+- [ ] Drop a file from Finder on a terminal, at 100% and 125% zoom: its path is typed there, and a drop on the IDE pane types nothing. Drop a screenshot on Claude Code and check it attaches the image.
+- [ ] Cmd+click a web address in a terminal: it opens in the default browser.
 - [ ] Traffic lights remain visible and clickable in loading, error and ready screens, with no duplicate HTML window controls or overlap with tabs.
 - [ ] Drag the title bar; minimise/restore, maximise and enter/leave fullscreen. Restore geometry after restarting.
 - [ ] Cmd+Q, app-menu Quit and Dock > Quit show the existing confirmation for running sessions and unsaved edits, including while minimised. Cancel preserves processes, buffers and edits. Repeated requests keep one confirmation. Confirm exits once and kills child processes.

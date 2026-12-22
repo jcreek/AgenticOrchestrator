@@ -61,9 +61,12 @@ flowchart LR
 
   Hermes's own `--continue` with no name picks its most recent session anywhere, so the app never uses it. Instead it names each Hermes session. Hermes records a title given with `--create-if-missing` as user-set, so auto-titling never replaces it. `--query` on a terminal seeds the interactive session with its first turn. Hermes does not run natively on Windows. If an agent's program resolves to a Windows batch file (an npm `.cmd` shim), New Session refuses a starting prompt that the batch file could not take safely.
 
+- Files dropped on a terminal are typed as paths quoted for its shell (`dropped.rs`). A name with control characters is refused, since a line break would press Enter.
+- Links open in the default browser on Ctrl/Cmd+click only, and only `http` and `https` addresses: the front end checks (`links.ts`) and the opener permission allows nothing else.
+
 ## Status
 
-Claude Code reports its own status. Codex and Hermes cannot, so their tabs follow terminal output instead; see "Agents without a status source" below.
+Claude Code reports its own status. Codex and Hermes report theirs through the terminal; see "Status from the terminal" below.
 
 The poller runs `claude agents --json` (only while a Claude Code terminal is running), matches each entry to a workspace by the session id the app assigned, and feeds the result through a small state machine in `status.rs`. The front end receives one `status-changed` event when anything changes.
 
@@ -81,9 +84,20 @@ Claude Code can list a running session under a new id (seen when a session becam
 
 If the query fails, running sessions keep their last status and the UI marks status as unknown.
 
-### Agents without a status source
+### Status from the terminal
 
-For Codex and Hermes, the terminal records three times, all taken at the PTY reader:
+Codex and Hermes send OSC 7501 reports (`ESC ] 7501 ; state=…:kind=…:id=… ST`) by default. `program_status.rs` reads them at the PTY reader, across split reads, and keeps only the state; message text is ignored and never logged. A report can name a record, such as Codex's startup trust dialog. A record that is waiting for the user wins; otherwise the program's own record decides.
+
+| Reported | Shown as |
+|---|---|
+| `working` | Working |
+| `blocked`, `kind=permission` | Needs permission |
+| `blocked`, any other kind | Waiting for input |
+| `idle`, `done`, `error` | Finished, or Idle once viewed |
+
+Checked on 2026-12-22: Codex 0.179.0 live for its trust prompt, working and error, and in its source for approvals; Hermes 1.0.7 in its source only.
+
+With no report (an older version, reports turned off, or a pseudo console that drops them) the tab follows output instead. The terminal records three times, all taken at the PTY reader:
 - when the program last wrote output (replaying scrollback to a new listener does not count)
 - when the current run of output began
 - when the terminal was last typed into or resized
@@ -98,7 +112,7 @@ For Codex and Hermes, the terminal records three times, all taken at the PTY rea
 | no output for 3 s | Idle |
 | process exited | Exited, or Crashed for a non-zero exit code |
 
-These tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
+Without reports, tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
 
 ## Plan usage
 
@@ -120,8 +134,23 @@ The formats were last checked on 2026-12-22 with Claude Code 2.1.355, Codex 0.17
 
 - Every file path from the UI is a workspace id plus a relative path. Core resolves it, follows links, and refuses anything outside the workspace folder or inside `.git`.
 - Saves carry the version token from the last read. If the file changed on disk, the save is refused and the UI asks the user what to do.
+- `search.rs` lists files for the palette and searches their text. It respects `.gitignore`, skips `.git` and does not follow links, so it cannot leave the workspace. The front end ranks the files (`palette.ts`). A newer search in a workspace stops the one before it.
 - Git runs through the git CLI with argument arrays, never a shell string. User-supplied paths and refs are passed so they cannot be read as options.
 - Worktrees are created beside the repo in `<repo>.worktrees\<branch>`. Removal is offered only for worktrees the app created. It lists what would be lost, removes only if that list is unchanged when the user confirms, never deletes a branch, and refuses worktrees that contain submodules or another worktree.
+
+## Previews
+
+- `read_image` (`files.rs`) returns PNG, JPEG, GIF, WebP and SVG files as `data:` URLs through the same path checks as text. They are only used in `<img>`, where an SVG cannot run scripts or load anything.
+- Markdown is rendered with `marked` and sanitised with DOMPurify (`MarkdownPreview.tsx`). Scripts, styles, forms, frames and event handlers are removed. Remote images are never requested; the content security policy blocks them as well.
+- Clicks on links never navigate the app's window. `linkTarget` (`preview.ts`) allows web addresses, headings and files in the workspace.
+
+## Review notes
+
+Notes live in the front end until sent (`reviewNotes.ts`, `useReviewNotes.ts`). `send_review_notes` turns them into one prompt (`review.rs`) and pastes it into the agent's terminal without a final Enter. Three things keep that safe:
+
+- It is refused while the agent is starting, stopped or waiting for an answer, using the agent's own latest report where there is one.
+- It is refused unless the program has turned on bracketed paste, as each line break would otherwise submit.
+- Control characters other than tab and line breaks are dropped, so quoted code cannot end the paste and act as keystrokes.
 
 ## State
 

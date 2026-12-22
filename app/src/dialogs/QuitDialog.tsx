@@ -39,6 +39,12 @@ export function QuitDialog({ guard, onQuit, onCancel }: Props) {
           <span>{count(guard.unsaved, "file has", "files have")} unsaved edits that will be lost.</span>
         </div>
       )}
+      {guard.notes > 0 && (
+        <div className="notice notice-danger" role="alert">
+          <WarningIcon color="var(--status-crashed)" />
+          <span>{count(guard.notes, "unsent review note", "unsent review notes")} will be lost.</span>
+        </div>
+      )}
     </Dialog>
   );
 }

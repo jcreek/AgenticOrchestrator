@@ -71,9 +71,17 @@ When a session needs you and the window is in the background, the app requests a
 | `Ctrl+N` | New session |
 | `Ctrl+W` | Close session (outside a terminal; inside one it goes to the shell) |
 | `Ctrl+\` | Cycle the layout: terminal, both, IDE |
+| `Ctrl+Shift+P` (macOS `Cmd+P`) | Go to a session by name or branch, those needing you first, or to a file in the current session |
 | `Shift+Enter` | New line in Claude Code's prompt |
+| `Ctrl+Shift+F` (macOS `Cmd+F`) | Find in the terminal's output |
 
-**The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list.
+**In a terminal**, hold `Ctrl` (macOS `Cmd`) and click a web address to open it in your browser; hovering shows where a link really goes. Drop files or images on a terminal to type their quoted paths. Nothing is sent until you press Enter.
+
+**The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list. The Search tab finds text in the session's files, with match case and regular expressions; select a result to open the file at that line. It leaves out files git ignores, binary files and files over 5 MB, and shows the first 1,000 lines found.
+
+**Previews**: PNG, JPEG, GIF, WebP and SVG files open as images, from Changes, Files or the palette. Markdown files have a "Preview" button that shows them as a page, including edits you have not saved. Links to other files open them here and web links open in your browser. Images load only from the session's own files, never from the web.
+
+**Review notes** send feedback on a diff to the tab's agent. Hover a line and select the `+` in the margin, drag down the margin for several lines, or press `C` with the cursor in the diff; both sides of a side-by-side diff work. Notes collect below the editor. "Send to agent" pastes them all into the agent's prompt with the file, lines and code they are about. Read it there, then press Enter yourself. The app will not paste while the agent is waiting for an answer. A note follows its code as the file changes and says "Code changed" when that code is gone. Unsent notes are kept until you close the session or the app, which warns first.
 
 **Closing a session** in a worktree the app created offers three choices: keep the worktree, commit everything and remove it, or discard and remove it. The app lists what would be lost first. It never deletes a branch.
 
@@ -86,10 +94,12 @@ Each tab runs one agent, chosen when the session is created. The app starts it w
 | Agent | Resume | Status |
 |---|---|---|
 | Claude Code | "Resume conversation" reopens the tab's own conversation by its session id | From `claude agents --json`: working, needs permission, needs input, finished, idle |
-| Codex | "Continue latest session" runs `codex resume --last`, the latest Codex session in the tab's folder. "Pick a session…" opens Codex's own list of the sessions in that folder | From terminal output |
-| Hermes | "Resume conversation" reopens the tab's own session, which the app names `agentic-orchestrator-<id>` | From terminal output |
+| Codex | "Continue latest session" runs `codex resume --last`, the latest Codex session in the tab's folder. "Pick a session…" opens Codex's own list of the sessions in that folder | Reported by Codex in its terminal |
+| Hermes | "Resume conversation" reopens the tab's own session, which the app names `agentic-orchestrator-<id>` | Reported by Hermes in its terminal |
 
-For Codex and Hermes, the app reads status from the terminal: output that keeps arriving for a second or more is Working, and about three seconds of quiet afterwards is Finished (Idle if you are looking at the tab). Typing, resizing and switching tabs do not count as work. These agents cannot report that they need you, so a Codex approval prompt shows as Finished; check finished tabs with `Ctrl+J`.
+Codex and Hermes report their status through the terminal (OSC 7501), so their tabs show Working, Needs permission, Waiting for input and Finished like Claude Code's. Nothing needs turning on: both do this by default. In Hermes, `display.program_status: false` turns it off.
+
+A version that sends no reports is followed by its output instead: output that keeps arriving for a second or more is Working, and about three seconds of quiet afterwards is Finished (Idle if you are looking at the tab). Typing, resizing and switching tabs do not count as work. Such a tab cannot show that it needs you, so an approval prompt looks Finished; check finished tabs with `Ctrl+J`.
 
 Hermes is never resumed with its plain `--continue`, because that picks the latest Hermes session from any project.
 
@@ -135,7 +145,7 @@ To copy untracked files such as `.env` into new worktrees, list them one per lin
 | Double-clicking does nothing | The app is already open; only one copy runs at a time. Look for it on the taskbar or Dock. |
 | A tab stays on "Check terminal" | Claude Code is waiting at a prompt the app cannot see, usually the folder trust prompt. Answer it in the terminal. |
 | Tabs show "Status unknown" | `claude agents --json` failed or timed out. This affects Claude Code tabs only. The terminals still work; status returns when the command does. |
-| A Codex or Hermes tab shows Finished while the agent is still thinking | The agent printed nothing for about three seconds. The tab returns to Working when output resumes. |
+| A Codex or Hermes tab shows Finished while the agent is still thinking | This version of the agent does not report its status, and it printed nothing for about three seconds. The tab returns to Working when output resumes. Updating the agent can help. |
 | Usage shows a dash for an agent | Select it to see why. Limits are reported only for a Claude or ChatGPT plan login, not an API key, and Hermes needs a provider that reports usage. Updating the agent can help. |
 | The app says the state file cannot be read | `state.json` is damaged. The app will not overwrite it. Fix or delete the file while the app is closed. |
 

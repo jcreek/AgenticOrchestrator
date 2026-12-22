@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use crate::program_status::ProgramStatus;
 use crate::terminal::Activity;
 
 use serde::{Deserialize, Serialize};
@@ -128,9 +129,17 @@ pub const ECHO_WINDOW: Duration = Duration::from_millis(500);
 /// A run of output must last this long to count as work, so a one-off redraw or banner does not.
 pub const SUSTAINED_OUTPUT: Duration = Duration::from_secs(1);
 
-/// What a terminal's output says about an agent that does not report its own status, or `None`
-/// when it says nothing new.
+/// What a terminal says about an agent that `claude agents` does not list, or `None` when it says
+/// nothing new. A status the agent reported itself is exact; without one, its output is the guide.
 pub fn observe_activity(activity: &Activity, now: Instant) -> Option<Observed> {
+    if let Some(reported) = activity.reported {
+        return Some(match reported {
+            ProgramStatus::Working => Observed::Busy,
+            ProgramStatus::NeedsPermission => Observed::WaitingForPermission,
+            ProgramStatus::NeedsInput => Observed::WaitingForInput,
+            ProgramStatus::Idle => Observed::Idle,
+        });
+    }
     let last_output = activity.last_output?;
     if now.saturating_duration_since(last_output) > ACTIVITY_QUIET {
         return Some(Observed::Idle);
@@ -143,8 +152,9 @@ pub fn observe_activity(activity: &Activity, now: Instant) -> Option<Observed> {
     (last_output.saturating_duration_since(run_start) >= SUSTAINED_OUTPUT).then_some(Observed::Busy)
 }
 
-/// Status of an agent terminal followed by its output: an exited process is `Exited`; otherwise
-/// sustained output is `Working`, and quiet afterwards is finished, or idle once viewed.
+/// Status of an agent terminal followed through the terminal: an exited process is `Exited`;
+/// otherwise the agent's own reports decide. Without any, sustained output is `Working`, and quiet
+/// afterwards is finished, or idle once viewed.
 pub fn activity_status(
     previous: SessionStatus,
     activity: &Activity,
@@ -258,6 +268,24 @@ mod tests {
         assert_eq!(activity_status(SessionStatus::DoneUnseen, &resized, now, true, false), SessionStatus::DoneUnseen);
         let answered = Activity { last_input: at(base, 100), ..output(base, 700, 2000) };
         assert_eq!(activity_status(SessionStatus::Idle, &answered, now, true, false), SessionStatus::Working);
+    }
+
+    #[test]
+    fn a_reported_status_wins_over_what_the_output_suggests() {
+        use SessionStatus::{DoneUnseen, Idle, NeedsInput, NeedsPermission, Starting, Working};
+        let base = Instant::now();
+        let quiet = base + Duration::from_secs(60);
+        let after = |previous, reported, now, viewed| {
+            let activity = Activity { reported: Some(reported), ..output(base, 0, 1500) };
+            activity_status(previous, &activity, now, true, viewed)
+        };
+        assert_eq!(after(Working, ProgramStatus::NeedsPermission, quiet, false), NeedsPermission);
+        assert_eq!(after(NeedsPermission, ProgramStatus::NeedsPermission, quiet, true), NeedsPermission);
+        assert_eq!(after(Working, ProgramStatus::NeedsInput, quiet, false), NeedsInput);
+        assert_eq!(after(NeedsPermission, ProgramStatus::Working, quiet, false), Working);
+        let busy = base + Duration::from_millis(1600);
+        assert_eq!(after(Working, ProgramStatus::Idle, busy, false), DoneUnseen);
+        assert_eq!(after(Starting, ProgramStatus::Idle, busy, false), Idle);
     }
 
     #[test]

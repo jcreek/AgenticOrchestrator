@@ -32,7 +32,7 @@ pub struct WorkspaceStatus {
 
 /// Statuses of workspaces that have an agent terminal. `unavailable` means the last
 /// `claude agents` call failed, so running Claude Code sessions keep their previous status.
-/// Other agents are followed by their terminal output, which is always available.
+/// Other agents are followed through their terminal, which is always available.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type, Event)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusChanged {
@@ -47,6 +47,10 @@ pub struct Board {
 }
 
 impl Board {
+    pub fn status(&self, workspace_id: &str) -> Option<SessionStatus> {
+        self.snapshot.workspaces.get(workspace_id).map(|entry| entry.status)
+    }
+
     pub fn started(&mut self, workspace_id: &str) {
         self.snapshot.workspaces.insert(
             workspace_id.to_owned(),

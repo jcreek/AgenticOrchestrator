@@ -1,7 +1,7 @@
 Feature: Choosing the agent for each session
   Each tab runs Claude Code, Codex or Hermes. The app starts each agent with its own command line,
   resumes a conversation only where it can find the right one, and follows the status of agents
-  that cannot report it themselves through their terminal output.
+  that `claude agents` does not list through their terminal.
 
   @core
   Scenario Outline: Each agent starts with its own command line
@@ -65,3 +65,16 @@ Feature: Choosing the agent for each session
       | idle     | output just after a keystroke              | not in view | Idle     |
       | finished | output just after a resize                 | not in view | Finished |
       | starting | a short startup banner, then four quiet seconds | not in view | Idle |
+
+  @core
+  Scenario Outline: A status the agent reports itself wins over what its output suggests
+    Given a session that is <before>
+    When its terminal shows <output> while its tab is not in view
+    Then the session is <status>
+
+    Examples:
+      | before  | output                                           | status                   |
+      | working | a report that it is working, then a quiet minute | Working                  |
+      | working | a report that it needs permission                | Needs permission         |
+      | working | a report that it has a question                  | Waiting for input        |
+      | working | a report that its turn is over                   | Finished                 |

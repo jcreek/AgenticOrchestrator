@@ -20,6 +20,7 @@ pub struct Ctx {
     pub registry: Registry,
     pub board: Mutex<Board>,
     pub watches: Watches,
+    pub searches: crate::files::Searches,
     /// Wakes the status poller early.
     pub poll_wake: SyncSender<()>,
     /// Held while opening terminals and while removing a workspace's terminals.
@@ -57,6 +58,7 @@ impl Ctx {
             registry,
             board: Mutex::new(Board::default()),
             watches: Watches::default(),
+            searches: crate::files::Searches::default(),
             poll_wake,
             launch: Mutex::new(()),
         }

@@ -4,6 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use cucumber::{given, then, when};
+use orchestrator_core::dropped::{Quoting, dropped_text};
 use orchestrator_core::terminal::{OutputSink, TerminalId, TerminalManager, TerminalSize, TerminalSpec, child_environment};
 use crate::{CoreWorld, off_thread};
 
@@ -138,4 +139,24 @@ fn shell_exits_at_once(world: &mut CoreWorld, code: u32) {
 #[then(expr = "the terminal is reported as exited with code {int}")]
 async fn reported_exited(world: &mut CoreWorld, code: u32) {
     assert_eq!(with_rig(world, |rig| rig.exit_code()).await, code);
+}
+
+#[when(expr = "{string} is dropped on a terminal running {word}")]
+fn dropped_on_a_terminal(world: &mut CoreWorld, path: String, program: String) {
+    world.prompt = dropped_text(&[path], Quoting::for_program(Some(&program))).ok();
+}
+
+#[when("a file with a line break in its name is dropped on a terminal")]
+fn line_break_dropped(world: &mut CoreWorld) {
+    world.prompt = dropped_text(&["/tmp/a\nrm -rf b".into()], Quoting::Posix).ok();
+}
+
+#[then(expr = "{string} is typed")]
+fn is_typed(world: &mut CoreWorld, text: String) {
+    assert_eq!(world.prompt.as_deref().map(str::trim_end), Some(text.as_str()));
+}
+
+#[then("nothing is typed")]
+fn nothing_typed(world: &mut CoreWorld) {
+    assert_eq!(world.prompt, None);
 }

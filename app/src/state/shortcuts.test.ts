@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchShortcut, shortcutLabel, shortcutHints, submitShortcut, terminalClipboard, type KeyLike } from "./shortcuts";
+import { matchShortcut, shortcutLabel, shortcutHints, submitShortcut, terminalClipboard, terminalFind, type KeyLike } from "./shortcuts";
 
 const key = (key: string, code: string, extra: Partial<KeyLike> = {}): KeyLike => ({
   key,
@@ -80,4 +80,25 @@ it("keeps copy, paste and terminal interrupts distinct on each platform", () => 
   expect(terminalClipboard(key("c", "KeyC"), true, "macos")).toBeNull();
   expect(terminalClipboard(cmd("v"), false, "other")).toBeNull();
   expect(terminalClipboard(key("C", "KeyC", { shiftKey: true }), true, "other")).toBe("copy");
+});
+
+describe("terminalFind", () => {
+  const f = { key: "f", code: "KeyF", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };
+
+  it("is Cmd+F on macOS and Ctrl+Shift+F elsewhere", () => {
+    expect(terminalFind({ ...f, metaKey: true }, "macos")).toBe(true);
+    expect(terminalFind({ ...f, ctrlKey: true, shiftKey: true, key: "F" }, "other")).toBe(true);
+  });
+
+  it("leaves Ctrl+F to the program in the terminal", () => {
+    expect(terminalFind({ ...f, ctrlKey: true }, "macos")).toBe(false);
+    expect(terminalFind({ ...f, ctrlKey: true }, "other")).toBe(false);
+  });
+});
+
+it("opens the palette with Cmd+P on macOS and Ctrl+Shift+P elsewhere, also in a terminal", () => {
+  expect(matchShortcut(cmd("p"), true, "macos")).toEqual({ type: "palette" });
+  expect(matchShortcut(key("P", "KeyP", { shiftKey: true }), true, "other")).toEqual({ type: "palette" });
+  expect(matchShortcut(key("p", "KeyP"), true, "other")).toBeNull();
+  expect(matchShortcut(key("p", "KeyP"), true, "macos")).toBeNull();
 });

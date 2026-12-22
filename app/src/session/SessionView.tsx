@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEven
 import { commands, type Agent, type AppError, type StartMode, type TerminalInfo_Serialize, type WorkspaceStatus_Serialize } from "../bindings";
 import { NotesDialog } from "../dialogs/NotesDialog";
 import { toAppError } from "../ide/errors";
-import { IdePane } from "../ide/IdePane";
+import { type FileRequest, IdePane } from "../ide/IdePane";
 import { clampShare, MAX_SHARE, MIN_SHARE, type Layout, type LayoutMode } from "../state/layout";
 import { KIND_LABEL, type ClaudeLaunch, type Summary, type Workspace } from "../state/model";
 import { platform } from "../state/platform";
@@ -20,6 +20,7 @@ interface Props {
   initialShells: TerminalInfo_Serialize[];
   layout: Layout;
   visible: boolean;
+  fileRequest: FileRequest | null;
   onLayout: (id: string, layout: Layout) => void;
   onStart: (id: string, agent: Agent, start: StartMode) => void;
   onChangeAgent: (id: string, agent: Agent) => Promise<void>;
@@ -28,6 +29,7 @@ interface Props {
   onRemove: (id: string) => void;
   onRetryStatus: () => void;
   onDirtyChange: (id: string, dirty: boolean) => void;
+  onUnsentNotes: (id: string, count: number) => void;
   onNotesSaved: () => void;
 }
 
@@ -199,7 +201,7 @@ export const SessionView = memo(function SessionView(props: Props) {
           />
         )}
         <section aria-label="IDE" className="pane pane-ide" hidden={layout.mode === "terminal"} style={{ order: terminalFirst ? 2 : 0 }}>
-          {ideMounted && <IdePane workspaceId={id} onDirtyChange={(dirty) => props.onDirtyChange(id, dirty)} />}
+          {ideMounted && <IdePane workspaceId={id} onDirtyChange={(dirty) => props.onDirtyChange(id, dirty)} onUnsentNotes={(count) => props.onUnsentNotes(id, count)} request={props.fileRequest} />}
         </section>
       </div>
       {notesOpen && <NotesDialog workspace={workspace} onSaved={props.onNotesSaved} onClose={() => setNotesOpen(false)} />}

@@ -2,6 +2,9 @@
 
 mod agents;
 mod changes;
+mod preview;
+mod review;
+mod search;
 mod sessions;
 mod state;
 mod status;
@@ -18,6 +21,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use cucumber::World;
+use orchestrator_core::review::ReviewNote;
 use orchestrator_core::state::AppState;
 use orchestrator_core::status::SessionStatus;
 use orchestrator_core::usage::AgentUsage;
@@ -50,6 +54,10 @@ pub struct CoreWorld {
     /// Program and arguments of the last agent launch.
     launched: Option<(String, Vec<String>)>,
     usage: Option<AgentUsage>,
+    review_notes: Vec<ReviewNote>,
+    prompt: Option<String>,
+    /// What the last search found, or the image last opened.
+    found: Vec<String>,
 }
 
 impl fmt::Debug for CoreWorld {
@@ -83,6 +91,9 @@ impl CoreWorld {
             terminal: None,
             launched: None,
             usage: None,
+            review_notes: Vec::new(),
+            prompt: None,
+            found: Vec::new(),
         }
     }
 

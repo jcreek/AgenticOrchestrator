@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use cucumber::{given, then, when};
 use orchestrator_core::agent::{Agent, AgentLaunch, hermes_title};
 use orchestrator_core::state;
+use orchestrator_core::program_status::ProgramStatus;
 use orchestrator_core::status::activity_status;
 use orchestrator_core::terminal::{self, Activity, Environment, TerminalSize};
 use uuid::Uuid;
@@ -114,12 +115,17 @@ fn terminal_shows(world: &mut CoreWorld, output: String, view: String) {
     let base = Instant::now();
     let at = |millis: u64| Some(base + Duration::from_millis(millis));
     let ran = |from: u64, to: u64| Activity { output_run_start: at(from), last_output: at(to), ..Activity::default() };
+    let reports = |status| Activity { reported: Some(status), ..ran(0, 2000) };
     let (activity, now) = match output.as_str() {
         "a short startup banner" => (ran(0, 200), 300),
         "output for two seconds" => (ran(0, 2000), 2100),
         "nothing for four seconds" => (ran(0, 2000), 6100),
         "output just after a keystroke" => (Activity { last_input: at(1900), ..ran(0, 2000) }, 2100),
         "output just after a resize" => (Activity { last_resize: at(1900), ..ran(0, 2000) }, 2100),
+        "a report that it is working, then a quiet minute" => (reports(ProgramStatus::Working), 62_000),
+        "a report that it needs permission" => (reports(ProgramStatus::NeedsPermission), 62_000),
+        "a report that it has a question" => (reports(ProgramStatus::NeedsInput), 62_000),
+        "a report that its turn is over" => (reports(ProgramStatus::Idle), 2100),
         "a short startup banner, then four quiet seconds" => (ran(0, 200), 4300),
         other => panic!("unknown output {other:?}"),
     };

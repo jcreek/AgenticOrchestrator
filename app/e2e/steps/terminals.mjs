@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { assertStopped } from "../support/app.mjs";
 import { sessionProcesses } from "../support/sessions.mjs";
-import { click, clickButton, expectTerminalShows, find, press, typeIntoTerminal, view } from "../support/ui.mjs";
+import { click, clickButton, expectTerminalShows, find, press, typeIntoTerminal, typeText, view } from "../support/ui.mjs";
 import { until } from "../support/wait.mjs";
 
 Given("I type {string} into Claude's terminal in {string}", async function (text, name) {
@@ -104,4 +104,14 @@ Then("the clipboard contains {string}", async function (text) {
     if (clipboard.includes(text)) return true;
     throw new Error(`the clipboard holds ${JSON.stringify(clipboard.slice(0, 200))}`);
   });
+});
+
+When("I press Ctrl+Shift+F and type {string}", async function (text) {
+  await press(this, "F", { ctrl: true, shift: true });
+  await until("the find box", () => find(this, `document.activeElement?.getAttribute('aria-label') === 'Find in terminal'`));
+  await typeText(this, text);
+});
+
+Then("the find box counts at least 1 match", async function () {
+  await until("a match count", () => find(this, `/^\\d+ of [1-9]/.test($.session().querySelector('.term-find-count')?.innerText ?? '')`));
 });

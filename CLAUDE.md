@@ -42,5 +42,5 @@ Run the app: `pnpm -C app tauri dev`. Install front-end packages: `pnpm -C app i
 - macOS state defaults to `~/Library/Application Support/AgenticOrchestrator`; app identifier: `dev.agenticorchestrator.desktop`. Use POSIX environment assignments, e.g. `UPDATE_BINDINGS=1 cargo test -p app committed_bindings`.
 - Use `AGENTIC_ORCHESTRATOR_STATE_DIR` (absolute directory) for isolated app state.
 - Invoke `cargo` and `pnpm` from PATH. A local pre-tool hook rejects any shell command that names a `bin`, `obj`, `dist`, `node_modules`, `coverage` or `.git` path.
-- Each tab runs Claude Code, Codex or Hermes (`crates/core/src/agent.rs`). Claude Code status comes from polling `claude agents --json`, matched by the session id the app assigns with `--session-id`; Codex and Hermes status is inferred from terminal output (`status::activity_status`).
+- Each tab runs Claude Code, Codex or Hermes (`crates/core/src/agent.rs`). Claude Code status comes from polling `claude agents --json`, matched by the session id the app assigns with `--session-id`; Codex and Hermes status comes from their OSC 7501 reports (`program_status.rs`), or terminal output when there are none (`status::activity_status`).
 - Monaco deep imports are relative to `esm/vs`, e.g. `monaco-editor/editor/editor.worker.js?worker`.

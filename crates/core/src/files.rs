@@ -3,13 +3,15 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
-const GIT_DIR_NAME: &str = ".git";
+pub(crate) const GIT_DIR_NAME: &str = ".git";
 
 #[cfg(windows)]
 const RESERVED_NAMES: [&str; 30] = [
@@ -31,6 +33,8 @@ pub enum FileError {
     TooLarge,
     #[error("file is not UTF-8 text")]
     NotText,
+    #[error("file is not an image the app can show")]
+    NotImage,
     #[error("file changed on disk since it was read")]
     Conflict,
     #[error("path is inside the git directory")]
@@ -57,6 +61,15 @@ pub struct DirEntry {
 #[serde(rename_all = "camelCase")]
 pub struct FileContent {
     pub text: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ImageContent {
+    /// The image as a `data:` URL, for an `<img>`, where an SVG cannot run scripts or load anything.
+    pub data_url: String,
     pub version: String,
 }
 
@@ -108,6 +121,24 @@ pub fn read_file(root: &Path, rel: &str) -> Result<FileContent, FileError> {
     }
     let text = String::from_utf8(bytes).map_err(|_| FileError::NotText)?;
     Ok(FileContent { text, version })
+}
+
+/// Reads a PNG, JPEG, GIF, WebP or SVG image. The type comes from the file's name.
+pub fn read_image(root: &Path, rel: &str) -> Result<ImageContent, FileError> {
+    let extension = Path::new(rel).extension().and_then(|extension| extension.to_str()).unwrap_or_default();
+    let media_type = match extension.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        _ => return Err(FileError::NotImage),
+    };
+    let bytes = read_capped(&resolve(root, rel)?)?;
+    Ok(ImageContent {
+        data_url: format!("data:{media_type};base64,{}", BASE64_STANDARD.encode(&bytes)),
+        version: version_of(&bytes),
+    })
 }
 
 /// Writes `text` atomically and returns the new version. With `expected_version` the file on
@@ -661,6 +692,28 @@ mod tests {
         fs::write(ws.path().join(&name), b"real").unwrap();
         write(ws.path(), "b.txt", b"");
         assert_eq!(names(&list_dir(ws.path(), "").unwrap()), ["b.txt"]);
+    }
+
+    #[test]
+    fn images_are_read_as_data_urls_with_the_version_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.PNG"), [0x89, b'P', 0]).unwrap();
+        let image = read_image(dir.path(), "a.PNG").unwrap();
+        assert_eq!(image.data_url, "data:image/png;base64,iVAA");
+        assert_eq!(Some(image.version), file_version(dir.path(), "a.PNG").unwrap());
+    }
+
+    #[test]
+    fn only_images_inside_the_workspace_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        fs::create_dir(&root).unwrap();
+        fs::write(dir.path().join("outside.png"), "x").unwrap();
+        fs::write(root.join("notes.txt"), "x").unwrap();
+        fs::write(root.join("large.png"), vec![0; usize::try_from(MAX_FILE_BYTES).unwrap() + 1]).unwrap();
+        assert!(matches!(read_image(&root, "../outside.png"), Err(FileError::OutsideWorkspace)));
+        assert!(matches!(read_image(&root, "notes.txt"), Err(FileError::NotImage)));
+        assert!(matches!(read_image(&root, "large.png"), Err(FileError::TooLarge)));
     }
 }
 

@@ -12,6 +12,8 @@ interface Props {
   runningLabel: string | null;
   /** The session's editor has unsaved edits. */
   unsaved: boolean;
+  /** Review notes written in the session and not sent. */
+  unsentNotes: number;
   onClosed: (id: string) => void;
   onCancel: () => void;
 }
@@ -24,7 +26,7 @@ const RUNNING_PHRASE: Record<string, string> = {
   "Status unknown": "running",
 };
 
-export function CloseSessionDialog({ tab, runningLabel, unsaved, onClosed, onCancel }: Props) {
+export function CloseSessionDialog({ tab, runningLabel, unsaved, unsentNotes, onClosed, onCancel }: Props) {
   const removable = tab.summary?.removable === true;
   const [choice, setChoice] = useState<Choice>("keep");
   const [blockers, setBlockers] = useState<Blocker[] | null>(null);
@@ -118,6 +120,14 @@ export function CloseSessionDialog({ tab, runningLabel, unsaved, onClosed, onCan
         <div className="notice notice-danger" role="alert">
           <WarningIcon color="var(--status-crashed)" />
           <span>Unsaved edits in the editor will be lost.</span>
+        </div>
+      )}
+      {unsentNotes > 0 && (
+        <div className="notice notice-danger" role="alert">
+          <WarningIcon color="var(--status-crashed)" />
+          <span>
+            {unsentNotes} unsent review {unsentNotes === 1 ? "note" : "notes"} will be lost.
+          </span>
         </div>
       )}
       {error && (

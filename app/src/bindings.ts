@@ -29,6 +29,10 @@ export const commands = {
 	 */
 	terminalAttach: (id: TerminalId, onOutput: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_attach", { id, onOutput }, options),
 	terminalWrite: (id: TerminalId, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_write", { id, data }, options),
+	/**  Pastes the notes into the workspace's agent as one prompt, without submitting it. */
+	sendReviewNotes: (workspaceId: string, notes: ReviewNote[], options?: InvokeOptions) => __TAURI_INVOKE<null>("send_review_notes", { workspaceId, notes }, options),
+	/**  Types the quoted paths of files dropped on a terminal, without pressing Enter. */
+	dropFiles: (id: TerminalId, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("drop_files", { id, paths }, options),
 	terminalResize: (id: TerminalId, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_resize", { id, cols, rows }, options),
 	terminalKill: (id: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_kill", { id }, options),
 	/**  Kills the terminal if it is running and forgets it and its scrollback. */
@@ -65,6 +69,7 @@ export const commands = {
 	listBranches: (repo: RepoRef, options?: InvokeOptions) => __TAURI_INVOKE<Branches_Serialize>("list_branches", { repo }, options),
 	listDir: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<DirEntry[]>("list_dir", { workspaceId, relPath }, options),
 	readFile: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<FileContent>("read_file", { workspaceId, relPath }, options),
+	readImage: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<ImageContent>("read_image", { workspaceId, relPath }, options),
 	/**
 	 *  Saves atomically and returns the new version. Pass the version from `readFile` to save an
 	 *  existing file, or `null` to create a new one; either fails with `conflict` rather than
@@ -73,6 +78,10 @@ export const commands = {
 	writeFile: (workspaceId: string, relPath: string, text: string, expectedVersion: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("write_file", { workspaceId, relPath, text, expectedVersion }, options),
 	/**  `None` when the file does not exist. */
 	fileVersion: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("file_version", { workspaceId, relPath }, options),
+	/**  Every file in the workspace that git does not ignore. */
+	listFiles: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<FileList>("list_files", { workspaceId }, options),
+	/**  Lines matching the query. Fails with `conflict` when a newer search in the workspace replaces it. */
+	searchText: (workspaceId: string, query: TextQuery, options?: InvokeOptions) => __TAURI_INVOKE<TextResults>("search_text", { workspaceId, query }, options),
 	/**  Creates a worktree (new branch from `base`, or an existing branch) and adds it as a workspace. */
 	createWorktree: (repo: RepoRef, branch: string, base: string | null, agent: Agent | null, options?: InvokeOptions) => __TAURI_INVOKE<CreatedWorkspace_Serialize>("create_worktree", { repo, branch, base, agent }, options),
 	/**  Work that removing this worktree would lose; empty when it is safe to remove. */
@@ -256,7 +265,19 @@ export type FileContent = {
 
 export type FileKind = "added" | "modified" | "deleted" | "renamed" | "untracked" | "conflicted";
 
+export type FileList = {
+	paths: string[],
+	/**  The folder has more files than are listed. */
+	truncated: boolean,
+};
+
 export type FontWeight = "normal" | "medium" | "semiBold";
+
+export type ImageContent = {
+	/**  The image as a `data:` URL, for an `<img>`, where an SVG cannot run scripts or load anything. */
+	dataUrl: string,
+	version: string,
+};
 
 export type LayoutMode = "terminal" | "both" | "ide";
 
@@ -278,6 +299,21 @@ export type Reset =
 { kind: "iso"; value: string } | 
 /**  The agent's own wording, to be shown as it is. */
 { kind: "text"; value: string };
+
+export type ReviewNote = {
+	path: string,
+	side: ReviewSide,
+	startLine: number,
+	endLine: number,
+	/**  The lines the note is about, as they were when it was written. */
+	code: string,
+	comment: string,
+};
+
+/**  Which version of the file a note's lines belong to. */
+export type ReviewSide = 
+/**  Before the change: lines that may no longer exist. */
+"old" | "new";
 
 export type SessionStatus = "starting" | "working" | "needsPermission" | "needsInput" | "doneUnseen" | "idle" | "exited";
 
@@ -343,14 +379,14 @@ export type StartMode =
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged = StatusChanged_Serialize | StatusChanged_Deserialize;
 
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged_Deserialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Deserialize },
@@ -360,7 +396,7 @@ export type StatusChanged_Deserialize = {
 /**
  *  Statuses of workspaces that have an agent terminal. `unavailable` means the last
  *  `claude agents` call failed, so running Claude Code sessions keep their previous status.
- *  Other agents are followed by their terminal output, which is always available.
+ *  Other agents are followed through their terminal, which is always available.
  */
 export type StatusChanged_Serialize = {
 	workspaces: { [key in string]: WorkspaceStatus_Serialize },
@@ -399,6 +435,27 @@ export type TerminalInfo_Serialize = {
 export type TerminalKind = 
 /**  The tab's agent: Claude Code, Codex or Hermes. Named for the only agent there once was. */
 "claude" | "shell";
+
+/**  One line that matches. Only its first match is marked. */
+export type TextMatch = {
+	path: string,
+	line: number,
+	before: string,
+	matched: string,
+	after: string,
+};
+
+export type TextQuery = {
+	text: string,
+	matchCase: boolean,
+	regex: boolean,
+};
+
+export type TextResults = {
+	matches: TextMatch[],
+	/**  More lines match than are listed. */
+	truncated: boolean,
+};
 
 export type Theme = "system" | "light" | "dark" | 
 /**  Dark, with a near-black terminal and editor. */

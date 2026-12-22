@@ -1,5 +1,8 @@
+use orchestrator_core::dropped::UnsafeName;
 use orchestrator_core::files::FileError;
 use orchestrator_core::git::GitError;
+use orchestrator_core::review::ReviewError;
+use orchestrator_core::search::SearchError;
 use orchestrator_core::state::StateError;
 use orchestrator_core::terminal::TerminalError;
 use orchestrator_core::worktrees::WorktreeError;
@@ -69,7 +72,7 @@ impl From<FileError> for AppError {
             FileError::OutsideWorkspace | FileError::InvalidName | FileError::GitDirectory => {
                 ErrorKind::OutsideWorkspace
             }
-            FileError::IsDirectory => ErrorKind::InvalidArgument,
+            FileError::IsDirectory | FileError::NotImage => ErrorKind::InvalidArgument,
             FileError::TooLarge => ErrorKind::TooLarge,
             FileError::NotText => ErrorKind::NotText,
             FileError::Conflict => ErrorKind::Conflict,
@@ -113,6 +116,33 @@ impl From<WorktreeError> for AppError {
     }
 }
 
+impl From<ReviewError> for AppError {
+    fn from(error: ReviewError) -> Self {
+        let kind = match error {
+            ReviewError::NoNotes | ReviewError::EmptyComment => ErrorKind::InvalidArgument,
+            ReviewError::NotRunning => ErrorKind::TerminalExited,
+            ReviewError::Starting | ReviewError::WaitingForUser => ErrorKind::Conflict,
+        };
+        from(kind, &error)
+    }
+}
+
+impl From<SearchError> for AppError {
+    fn from(error: SearchError) -> Self {
+        let kind = match &error {
+            SearchError::InvalidPattern(_) => ErrorKind::InvalidArgument,
+            SearchError::Cancelled => ErrorKind::Conflict,
+        };
+        from(kind, &error)
+    }
+}
+
+impl From<UnsafeName> for AppError {
+    fn from(error: UnsafeName) -> Self {
+        from(ErrorKind::InvalidArgument, &error)
+    }
+}
+
 impl From<TerminalError> for AppError {
     fn from(error: TerminalError) -> Self {
         let kind = match &error {
@@ -120,6 +150,7 @@ impl From<TerminalError> for AppError {
             TerminalError::Exited(_) => ErrorKind::TerminalExited,
             TerminalError::MissingDirectory(_) => ErrorKind::NotADirectory,
             TerminalError::UnsafeBatchArgument(_) | TerminalError::UnsupportedLaunch(_) => ErrorKind::InvalidArgument,
+            TerminalError::PasteUnsupported => ErrorKind::Conflict,
             TerminalError::Pty(_) | TerminalError::Io(_) => ErrorKind::Io,
             #[cfg(windows)]
             TerminalError::Job(_) => ErrorKind::Io,

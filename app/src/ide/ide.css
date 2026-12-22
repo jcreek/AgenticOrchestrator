@@ -69,7 +69,7 @@
 }
 
 .ide-sidebar {
-  flex: 0 1 232px;
+  flex: 0 1 272px;
   min-width: 168px;
   min-height: 0;
   display: flex;
@@ -104,6 +104,9 @@
 }
 
 .ide-totals {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-weight: 400;
   white-space: nowrap;
@@ -589,4 +592,322 @@
 .ide-banner-detail {
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
+}
+
+.ide-monaco .ide-note-add {
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+}
+
+.ide-monaco .ide-note-add::before {
+  content: "+";
+  font-weight: 600;
+}
+
+.ide-monaco .ide-note-range {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.ide-monaco .ide-note-mark {
+  width: 3px !important;
+  background: var(--color-accent);
+}
+
+.ide-review {
+  max-height: 45%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-top: 1px solid var(--color-border);
+}
+
+.ide-review-composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ide-review-target {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ide-review-list {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ide-review-note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ide-review-place {
+  flex: 0 1 auto;
+  max-width: 45%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ide-review-place:hover {
+  text-decoration: underline;
+}
+
+.ide-review-stale {
+  flex: none;
+  color: var(--status-input);
+}
+
+.ide-review-comment {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ide-review-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ide-review-result {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.ide-review-result.ide-inline-error {
+  color: var(--status-crashed);
+}
+
+.ide-search {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ide-search-box {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 4px;
+}
+
+.ide-search-box input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-window);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.ide-search-note {
+  flex: none;
+  padding: 2px 12px 6px;
+  color: var(--color-text-muted);
+}
+
+.ide-search-error {
+  color: var(--status-crashed);
+  overflow-wrap: anywhere;
+}
+
+.ide-matches {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.ide-match-file {
+  padding: 4px 12px 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-weight: 600;
+}
+
+/* A search can list a thousand lines; those out of view need no layout. */
+.ide-match {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22px;
+  width: 100%;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.ide-match:hover {
+  background: var(--color-tab);
+}
+
+.ide-match[aria-current="true"] {
+  background: var(--color-selected);
+}
+
+.ide-match-line {
+  flex: none;
+  min-width: 24px;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.ide-match-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ide-match-text mark {
+  background: color-mix(in srgb, var(--status-input) 35%, transparent);
+  color: inherit;
+}
+
+.ide-preview {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--color-text);
+}
+
+.ide-image {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  padding: 16px;
+}
+
+/* A checked background, so that transparent and white images can both be seen. */
+.ide-image img {
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+  background: repeating-conic-gradient(#d8d8d8 0% 25%, #f4f4f4 0% 50%) 0 0 / 16px 16px;
+}
+
+.ide-markdown {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 16px 24px 40px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ide-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.4em 0 0.5em;
+  line-height: 1.3;
+  color: var(--color-text-strong);
+}
+
+.ide-markdown > :first-child {
+  margin-top: 0;
+}
+
+.ide-markdown :is(h1, h2) {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ide-markdown a {
+  color: var(--color-accent);
+}
+
+.ide-markdown img {
+  max-width: 100%;
+}
+
+.ide-markdown :is(code, pre) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--color-panel);
+  border-radius: var(--radius-control);
+}
+
+.ide-markdown code {
+  padding: 1px 4px;
+}
+
+.ide-markdown pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.ide-markdown pre code {
+  padding: 0;
+}
+
+.ide-markdown blockquote {
+  margin: 1em 0;
+  padding: 0 1em;
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+
+.ide-markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.ide-markdown :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+}
+
+.ide-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.ide-markdown-noimage {
+  padding: 2px 6px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
