@@ -144,10 +144,10 @@ unit test does not count as a smoke pass.
 **many_sessions.feature**
 
 - [ ] [A repository with one session shows one tab named after it; more sessions get a group label](../features/many_sessions.feature#L7)
-- [ ] [The window controls stay fully visible and usable with many sessions open](../features/many_sessions.feature#L15)
-- [ ] [Sessions that do not fit are listed in the overflow menu](../features/many_sessions.feature#L28)
-- [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L41)
-- [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L50)
+- [ ] [The window controls stay fully visible and usable with many sessions open](../features/many_sessions.feature#L26)
+- [ ] [Sessions that do not fit are listed in the overflow menu](../features/many_sessions.feature#L39)
+- [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L52)
+- [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L61)
 
 **preview.feature**
 
@@ -174,7 +174,7 @@ unit test does not count as a smoke pass.
 
 **state.feature**
 
-- [ ] [The app reports an unreadable state file and never overwrites it](../features/state.feature#L21)
+- [ ] [The app reports an unreadable state file and never overwrites it](../features/state.feature#L23)
 
 **status.feature**
 
@@ -192,8 +192,8 @@ unit test does not count as a smoke pass.
 - [ ] [Output is kept when the window reloads](../features/terminals.feature#L31)
 - [ ] [Closing a session ends Claude Code and everything started in its shells](../features/terminals.feature#L40)
 - [ ] [A shell that exits straight away shows as exited](../features/terminals.feature#L47)
-- [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L54)
-- [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L61)
+- [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L61)
+- [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L68)
 - [ ] [Finding text in a terminal's output](../features/terminals.feature#L90)
 
 **usage.feature**
