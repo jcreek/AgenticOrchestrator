@@ -29,6 +29,8 @@ export const commands = {
 	 */
 	terminalAttach: (id: TerminalId, onOutput: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_attach", { id, onOutput }, options),
 	terminalWrite: (id: TerminalId, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_write", { id, data }, options),
+	/**  Pastes the notes into the workspace's agent as one prompt, without submitting it. */
+	sendReviewNotes: (workspaceId: string, notes: ReviewNote[], options?: InvokeOptions) => __TAURI_INVOKE<null>("send_review_notes", { workspaceId, notes }, options),
 	terminalResize: (id: TerminalId, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_resize", { id, cols, rows }, options),
 	terminalKill: (id: TerminalId, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_kill", { id }, options),
 	/**  Kills the terminal if it is running and forgets it and its scrollback. */
@@ -278,6 +280,21 @@ export type Reset =
 { kind: "iso"; value: string } | 
 /**  The agent's own wording, to be shown as it is. */
 { kind: "text"; value: string };
+
+export type ReviewNote = {
+	path: string,
+	side: ReviewSide,
+	startLine: number,
+	endLine: number,
+	/**  The lines the note is about, as they were when it was written. */
+	code: string,
+	comment: string,
+};
+
+/**  Which version of the file a note's lines belong to. */
+export type ReviewSide = 
+/**  Before the change: lines that may no longer exist. */
+"old" | "new";
 
 export type SessionStatus = "starting" | "working" | "needsPermission" | "needsInput" | "doneUnseen" | "idle" | "exited";
 

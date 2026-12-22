@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor";
 import { type AppError, commands } from "../bindings";
+import { attachNoteGutter, type Marker, type NoteGutter, type PickedLines } from "./diffNotes";
 import { describeError, toAppError } from "./errors";
 import { editorFontOptions, useSettings } from "../state/settings";
 import { type MonacoModule, usePoll } from "./hooks";
@@ -18,7 +19,7 @@ const setText = (model: Monaco.editor.ITextModel, text: string) => {
   if (model.getValue() !== text) model.setValue(text);
 };
 
-export function DiffView({ m, workspaceId, path, originalPath, deleted, base, revision, visible, onOpenInVscode }: {
+export function DiffView({ m, workspaceId, path, originalPath, deleted, base, revision, visible, markers, reveal, onPickLines, onOpenInVscode }: {
   m: MonacoModule;
   workspaceId: string;
   path: string;
@@ -28,11 +29,20 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
   /** Changes when the file's row in the changes list changes, e.g. after a commit moves HEAD. */
   revision: string;
   visible: boolean;
+  /** Lines that have review notes. */
+  markers: Marker[];
+  /** Lines to scroll to; a new object scrolls again. */
+  reveal: Marker | null;
+  onPickLines: (lines: PickedLines) => void;
   onOpenInVscode: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneDiffEditor | null>(null);
   const modelsRef = useRef<Models | null>(null);
+  const gutterRef = useRef<NoteGutter | null>(null);
+  const pickRef = useRef(onPickLines);
+  pickRef.current = onPickLines;
+  const [shown, setShown] = useState(0);
   const lastVersion = useRef<string | null | undefined>(undefined);
   const [diskTick, setDiskTick] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
@@ -52,11 +62,16 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
       useInlineViewWhenSpaceIsLimited: false,
       hideUnchangedRegions: { enabled: true },
       renderOverviewRuler: false,
+      glyphMargin: true,
     });
     editor.setModel(models);
     editorRef.current = editor;
     modelsRef.current = models;
+    const gutter = attachNoteGutter(m, editor, (lines) => pickRef.current(lines));
+    gutterRef.current = gutter;
     return () => {
+      gutter.dispose();
+      gutterRef.current = null;
       editor.dispose();
       models.original.dispose();
       models.modified.dispose();
@@ -91,6 +106,7 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
         setText(models.modified, modified ?? "");
         setEmpty(!original && !modified);
         setError(null);
+        setShown((count) => count + 1);
       },
       (caught: unknown) => live && setError(toAppError(caught)),
     );
@@ -98,6 +114,18 @@ export function DiffView({ m, workspaceId, path, originalPath, deleted, base, re
       live = false;
     };
   }, [workspaceId, path, originalPath, deleted, base, revision, diskTick]);
+
+  // Replacing a model's text drops its decorations, so they are set again each time it is shown.
+  useEffect(() => gutterRef.current?.mark(markers), [markers, shown, m, path]);
+
+  const revealed = useRef<Marker | null>(null);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !reveal || shown === 0 || revealed.current === reveal) return;
+    revealed.current = reveal;
+    const side = reveal.side === "old" ? editor.getOriginalEditor() : editor.getModifiedEditor();
+    side.revealLinesInCenter(reveal.startLine, reveal.endLine);
+  }, [reveal, shown]);
 
   const pollVersion = useCallback(async () => {
     const version = await commands.fileVersion(workspaceId, path);

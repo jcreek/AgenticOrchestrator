@@ -53,6 +53,7 @@ const CURSOR_POSITION_REPLY: &[u8] = b"\x1b[1;1R";
 const DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 const BATCH_METACHARACTERS: &[char] = &['"', '&', '|', '<', '>', '^', '%', '!', '\r', '\n'];
 const TRACKED_MODES: &[u16] = &[25, 1000, 1002, 1003, 1004, 1006, 2004, 9001];
+const BRACKETED_PASTE_MODE: u16 = 2004;
 const MODE_SEQUENCE_LIMIT: usize = 32;
 
 const STRIPPED_VARIABLES: &[&str] = &[
@@ -137,6 +138,8 @@ pub enum TerminalError {
     UnsafeBatchArgument(String),
     #[error("{0} cannot be started that way")]
     UnsupportedLaunch(&'static str),
+    #[error("the program in the terminal is not accepting pasted text yet")]
+    PasteUnsupported,
     #[error("pseudo console failed: {0}")]
     Pty(String),
     #[cfg(windows)]
@@ -320,6 +323,16 @@ impl TerminalManager {
         let session = self.session(id)?;
         lock(&session.activity).last_input = Some(Instant::now());
         session.write_input(bytes)
+    }
+
+    /// Pastes `text` without submitting it. Refused unless the program has turned bracketed paste
+    /// on, because it would otherwise take each line break as Enter.
+    pub fn paste(&self, id: TerminalId, text: &str) -> Result<(), TerminalError> {
+        let session = self.session(id)?;
+        if !lock(&session.output).modes.get(&BRACKETED_PASTE_MODE).is_some_and(|set| *set) {
+            return Err(TerminalError::PasteUnsupported);
+        }
+        self.write(id, &bracketed_paste(text))
     }
 
     pub fn resize(&self, id: TerminalId, size: TerminalSize) -> Result<(), TerminalError> {
@@ -509,6 +522,14 @@ impl Output {
             .flat_map(|(mode, set)| format!("\x1b[?{mode}{}", if *set { 'h' } else { 'l' }).into_bytes())
             .collect()
     }
+}
+
+/// `text` as a terminal sends a paste: line breaks as carriage returns between the paste markers.
+/// Other control characters are dropped, so the text cannot end the paste and act as keystrokes.
+fn bracketed_paste(text: &str) -> Vec<u8> {
+    let text = text.replace("\r\n", "\n").replace('\n', "\r");
+    let safe: String = text.chars().filter(|c| matches!(c, '\r' | '\t') || !c.is_control()).collect();
+    format!("\x1b[200~{safe}\x1b[201~").into_bytes()
 }
 
 /// Returns false if the sink panicked.
@@ -728,6 +749,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod spec_tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn pasted_text_cannot_leave_the_paste_or_submit_itself() {
+        let hostile = "a\r\nb\x1b[201~\rrm\x03\x7f\u{9b}\tc\n";
+        assert_eq!(bracketed_paste(hostile), "\x1b[200~a\rb[201~\rrm\tc\r\x1b[201~".as_bytes());
+    }
 
     #[test]
     fn agent_spec_runs_the_agent_program_with_its_arguments() {
@@ -1347,6 +1374,24 @@ mod unix_tests {
 
     fn running(pid: u32) -> bool {
         crate::processes::snapshot().expect("process listing").iter().any(|p| p["pid"] == pid && p["running"] == true)
+    }
+
+    #[test]
+    fn a_paste_waits_for_a_program_that_accepts_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (manager, _exits) = rig();
+        let script = r"stty raw -echo; printf waiting; head -c1 >/dev/null; printf '\033[?2004h'; head -c15 | od -An -c; sleep 5";
+        let id = manager.spawn(spec(dir.path(), script)).unwrap();
+        wait_for(|| manager.activity(id).unwrap().last_output.is_some());
+        assert!(matches!(manager.paste(id, "a"), Err(TerminalError::PasteUnsupported)));
+        manager.write(id, b"x").unwrap();
+        wait_for(|| manager.paste(id, "a\nb").is_ok());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        manager.attach(id, Box::new(move |bytes| lock(&sink).extend_from_slice(bytes))).unwrap();
+        let shown = || String::from_utf8_lossy(&lock(&seen)).split_whitespace().collect::<String>();
+        wait_for(|| shown().contains(r"033[200~a\rb033[201~"));
+        manager.remove(id).unwrap();
     }
 
     #[test]

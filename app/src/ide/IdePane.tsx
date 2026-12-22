@@ -4,32 +4,46 @@ import { EditorPanel, type OpenFile, type ViewMode } from "./EditorPanel";
 import { FileTree } from "./FileTree";
 import { useVisible } from "./hooks";
 import { type ChangeRow, formatCounts, rowFor, totals } from "./status";
+import { ReviewPanel } from "./ReviewPanel";
+import type { Marker } from "./diffNotes";
 import { useChanges } from "./useChanges";
+import { useReviewNotes } from "./useReviewNotes";
 import "./ide.css";
 
 export interface IdePaneProps {
   workspaceId: string;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Receives how many review notes have not been sent. */
+  onUnsentNotes?: (count: number) => void;
 }
 
 type Tab = "changes" | "files";
 
-export function IdePane({ workspaceId, onDirtyChange }: IdePaneProps) {
+export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes }: IdePaneProps) {
   const dirtyChange = useRef(onDirtyChange);
   dirtyChange.current = onDirtyChange;
   const rootRef = useRef<HTMLElement>(null);
   const visible = useVisible(rootRef);
   const changes = useChanges(workspaceId, visible);
+  const review = useReviewNotes(workspaceId, visible, changes.rows);
   const [tab, setTab] = useState<Tab>("changes");
   const [open, setOpen] = useState<OpenFile | null>(null);
   const [treeSignal, setTreeSignal] = useState(0);
   const dirty = useRef(false);
   const ids = useId();
 
-  const openFile = (path: string, view: ViewMode) => {
-    if (open?.path === path && open.view === view) return;
+  const unsentNotes = useRef(onUnsentNotes);
+  unsentNotes.current = onUnsentNotes;
+  const unsent = review.notes.length + (review.draft ? 1 : 0);
+  useEffect(() => unsentNotes.current?.(unsent), [unsent]);
+
+  const openFile = (path: string, view: ViewMode, reveal?: Marker) => {
+    if (open?.path === path && open.view === view) {
+      if (reveal) setOpen({ path, view, reveal });
+      return;
+    }
     if (dirty.current && !window.confirm("Discard unsaved changes?")) return;
-    setOpen({ path, view });
+    setOpen({ path, view, reveal });
   };
 
   const firstRow = changes.rows[0];
@@ -106,6 +120,8 @@ export function IdePane({ workspaceId, onDirtyChange }: IdePaneProps) {
         row={row}
         base={changes.mode === "branch" ? changes.base : null}
         visible={visible}
+        review={review}
+        footer={<ReviewPanel review={review} onOpen={({ path, side, startLine, endLine }) => openFile(path, "diff", { side, startLine, endLine })} />}
         onView={(view) => open && openFile(open.path, view)}
         onDirty={onDirty}
         onSaved={onSaved}

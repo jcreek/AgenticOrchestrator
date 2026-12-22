@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { type AppError, commands } from "../bindings";
 import { useSettings } from "../state/settings";
 import { DiffView } from "./DiffView";
@@ -6,22 +6,29 @@ import { EditView } from "./EditView";
 import { toAppError } from "./errors";
 import { useMonaco } from "./hooks";
 import { Message } from "./parts";
+import type { Marker } from "./diffNotes";
+import type { NoteTarget } from "./reviewNotes";
 import type { ChangeRow } from "./status";
+import type { ReviewNotes } from "./useReviewNotes";
 
 export type ViewMode = "diff" | "edit";
 
 export interface OpenFile {
   path: string;
   view: ViewMode;
+  /** Lines to scroll to in the diff. */
+  reveal?: Marker;
 }
 
-export function EditorPanel({ workspaceId, open, row, base, visible, onView, onDirty, onSaved }: {
+export function EditorPanel({ workspaceId, open, row, base, visible, review, footer, onView, onDirty, onSaved }: {
   workspaceId: string;
   open: OpenFile | null;
   /** The open file's row in the current changes list, if it has changes. */
   row: ChangeRow | null;
   base: string | null;
   visible: boolean;
+  review: ReviewNotes;
+  footer: ReactNode;
   onView: (view: ViewMode) => void;
   onDirty: (dirty: boolean) => void;
   onSaved: () => void;
@@ -52,6 +59,13 @@ export function EditorPanel({ workspaceId, open, row, base, visible, onView, onD
     commands.openInVscode(workspaceId, open.path, line).catch((caught: unknown) => setVscodeError(toAppError(caught)));
   }, [workspaceId, open]);
 
+  const path = open?.path;
+  const { notes, draft, start } = review;
+  const markers = useMemo(() => {
+    const here = (note: NoteTarget) => note.path === path && (note.side === "new" || note.base === base);
+    return [...notes.filter((note) => !note.stale), ...(draft ? [draft] : [])].filter(here);
+  }, [notes, draft, path, base]);
+
   if (!open) {
     return (
       <div className="ide-main">
@@ -59,6 +73,7 @@ export function EditorPanel({ workspaceId, open, row, base, visible, onView, onD
         <div className="ide-body">
           <Message title="No file selected" detail="Pick a changed file or browse Files." />
         </div>
+        {footer}
       </div>
     );
   }
@@ -82,6 +97,9 @@ export function EditorPanel({ workspaceId, open, row, base, visible, onView, onD
         base={base}
         revision={row ? `${row.kind}:${row.added}:${row.removed}:${row.staged}:${row.unstaged}` : "clean"}
         visible={visible}
+        markers={markers}
+        reveal={open.reveal ?? null}
+        onPickLines={(lines) => start({ ...lines, path: open.path, oldPath: row?.originalPath ?? open.path, base })}
         onOpenInVscode={openInVscode}
       />
     );
@@ -142,6 +160,7 @@ export function EditorPanel({ workspaceId, open, row, base, visible, onView, onD
         </button>
       </div>
       <div className="ide-body">{body}</div>
+      {footer}
     </div>
   );
 }

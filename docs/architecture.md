@@ -134,6 +134,14 @@ The formats were last checked on 2026-12-22 with Claude Code 2.1.355, Codex 0.17
 - Git runs through the git CLI with argument arrays, never a shell string. User-supplied paths and refs are passed so they cannot be read as options.
 - Worktrees are created beside the repo in `<repo>.worktrees\<branch>`. Removal is offered only for worktrees the app created. It lists what would be lost, removes only if that list is unchanged when the user confirms, never deletes a branch, and refuses worktrees that contain submodules or another worktree.
 
+## Review notes
+
+Notes live in the front end until sent (`reviewNotes.ts`, `useReviewNotes.ts`). `send_review_notes` turns them into one prompt (`review.rs`) and pastes it into the agent's terminal without a final Enter. Three things keep that safe:
+
+- It is refused while the agent is starting, stopped or waiting for an answer, using the agent's own latest report where there is one.
+- It is refused unless the program has turned on bracketed paste, as each line break would otherwise submit.
+- Control characters other than tab and line breaks are dropped, so quoted code cannot end the paste and act as keystrokes.
+
 ## State
 
 `%LOCALAPPDATA%\AgenticOrchestrator\state.json` holds the workspace list, each workspace's Claude session id and the settings. It is written atomically. If it cannot be read at startup, the app says so and refuses to save, so the file is never overwritten by defaults.

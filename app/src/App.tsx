@@ -73,6 +73,7 @@ export default function App() {
   const [dismissed, setDismissed] = useState<Record<string, number>>({});
   const [snoozed, setSnoozed] = useState<Record<string, number>>({});
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const [unsentNotes, setUnsentNotes] = useState<Record<string, number>>({});
   const now = useNow();
   const focused = useWindowFocus();
   const pageVisible = usePageVisible();
@@ -82,7 +83,7 @@ export default function App() {
   );
   const listSeq = useRef(0);
   const guardRef = useRef<ReturnType<typeof closeGuard>>(null);
-  guardRef.current = closeGuard(statuses.workspaces, dirty);
+  guardRef.current = closeGuard(statuses.workspaces, dirty, unsentNotes);
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
   const lastSessionRef = useRef<string | null>(null);
@@ -283,6 +284,7 @@ export default function App() {
     forgetSummary(id);
     setLayouts(without);
     setDirty(without);
+    setUnsentNotes(without);
     forgetLayout(id);
     dispatchBatch({ type: "forget", id });
     if (activeRef.current === id) setActiveId(null);
@@ -316,6 +318,11 @@ export default function App() {
   const retryStatus = useCallback(() => commands.getStatuses().then(setStatuses, () => undefined), []);
   const setDirtyFor = useCallback(
     (id: string, value: boolean) => setDirty((current) => (!!current[id] === value ? current : { ...current, [id]: value })),
+    [],
+  );
+
+  const setUnsentNotesFor = useCallback(
+    (id: string, count: number) => setUnsentNotes((current) => ((current[id] ?? 0) === count ? current : { ...current, [id]: count })),
     [],
   );
 
@@ -520,6 +527,7 @@ export default function App() {
             onRemove={removeMissing}
             onRetryStatus={retryStatus}
             onDirtyChange={setDirtyFor}
+            onUnsentNotes={setUnsentNotesFor}
             onNotesSaved={refreshWorkspaces}
           />
         ))}
@@ -581,6 +589,7 @@ export default function App() {
           tab={closing}
           runningLabel={closingStatus && closingStatus.status !== "exited" ? closing.presentation.label : null}
           unsaved={dirty[closing.id] === true}
+          unsentNotes={unsentNotes[closing.id] ?? 0}
           onClosed={(id) => {
             setDialog(null);
             forget(id);
@@ -590,7 +599,7 @@ export default function App() {
       )}
       {dialog?.type === "quit" && (
         <QuitDialog
-          guard={guardRef.current ?? { running: 0, unsaved: 0 }}
+          guard={guardRef.current ?? { running: 0, unsaved: 0, notes: 0 }}
           onQuit={() => void quitController.approve()}
           onCancel={() => quitController.cancel()}
         />

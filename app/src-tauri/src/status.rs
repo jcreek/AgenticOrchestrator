@@ -47,6 +47,10 @@ pub struct Board {
 }
 
 impl Board {
+    pub fn status(&self, workspace_id: &str) -> Option<SessionStatus> {
+        self.snapshot.workspaces.get(workspace_id).map(|entry| entry.status)
+    }
+
     pub fn started(&mut self, workspace_id: &str) {
         self.snapshot.workspaces.insert(
             workspace_id.to_owned(),

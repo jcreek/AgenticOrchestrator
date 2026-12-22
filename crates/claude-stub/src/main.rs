@@ -90,6 +90,8 @@ fn interactive(dir: &Path, flag: &str, id: &str) {
         process::exit(2);
     }
     raw_console_input();
+    // Like Claude Code, it accepts bracketed paste, which the app needs before it pastes review notes.
+    say("\x1b[?2004h");
     say(&format!("Stub Claude Code\r\n{mode} session {id}\r\n> "));
     thread::spawn(echo_input);
 

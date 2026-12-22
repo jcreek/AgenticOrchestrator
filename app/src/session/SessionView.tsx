@@ -28,6 +28,7 @@ interface Props {
   onRemove: (id: string) => void;
   onRetryStatus: () => void;
   onDirtyChange: (id: string, dirty: boolean) => void;
+  onUnsentNotes: (id: string, count: number) => void;
   onNotesSaved: () => void;
 }
 
@@ -199,7 +200,7 @@ export const SessionView = memo(function SessionView(props: Props) {
           />
         )}
         <section aria-label="IDE" className="pane pane-ide" hidden={layout.mode === "terminal"} style={{ order: terminalFirst ? 2 : 0 }}>
-          {ideMounted && <IdePane workspaceId={id} onDirtyChange={(dirty) => props.onDirtyChange(id, dirty)} />}
+          {ideMounted && <IdePane workspaceId={id} onDirtyChange={(dirty) => props.onDirtyChange(id, dirty)} onUnsentNotes={(count) => props.onUnsentNotes(id, count)} />}
         </section>
       </div>
       {notesOpen && <NotesDialog workspace={workspace} onSaved={props.onNotesSaved} onClose={() => setNotesOpen(false)} />}

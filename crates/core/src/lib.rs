@@ -5,6 +5,7 @@ pub mod files;
 pub mod fonts;
 pub mod git;
 pub mod program_status;
+pub mod review;
 pub mod state;
 pub mod status;
 pub mod terminal;

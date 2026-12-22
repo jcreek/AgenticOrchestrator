@@ -131,6 +131,16 @@ Then("{string} is gone from {string}", async function (file, name) {
   await until(`"${file}" to be deleted`, () => !existsSync(join(this.place(name), file)));
 });
 
+When("I add the review note {string} to the line {string}", async function (comment, text) {
+  const line = `[...$.editor().querySelectorAll('.editor.modified .view-line')].find((l) => l.innerText.replace(/\\u00a0/g, ' ').includes(${json(text)}))`;
+  await click(this, line, `the line "${text}" in the diff`);
+  await press(this, "c");
+  await until("the note box", () => find(this, `!!$.session().querySelector('.ide-review-composer textarea')`));
+  await typeText(this, comment);
+  await clickButton(this, "Add note");
+  await until("the note in the list", () => find(this, `$.session().querySelector('.ide-review-list')?.innerText.includes(${json(comment)}) ?? false`));
+});
+
 When("I commit with the message {string}", async function (message) {
   await click(this, `$.session().querySelector('[aria-label="Commit message"]')`, "the commit message box");
   await typeText(this, message);

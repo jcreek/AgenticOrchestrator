@@ -149,6 +149,11 @@ unit test does not count as a smoke pass.
 - [ ] [Dragging a tab onto another moves it there, and the order is kept after a restart](../features/many_sessions.feature#L41)
 - [ ] [The active tab is fully visible after switching sessions by keyboard](../features/many_sessions.feature#L50)
 
+**review.feature**
+
+- [ ] [Sending a note pastes it into Claude's prompt](../features/review.feature#L27)
+- [ ] [Closing a session with unsent notes warns](../features/review.feature#L37)
+
 **sessions.feature**
 
 - [ ] [Starting a session in a repository folder](../features/sessions.feature#L6)

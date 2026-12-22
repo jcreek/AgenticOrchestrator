@@ -75,6 +75,8 @@ When a session needs you and the window is in the background, the app requests a
 
 **The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list.
 
+**Review notes** send feedback on a diff to the tab's agent. Hover a line and select the `+` in the margin, drag down the margin for several lines, or press `C` with the cursor in the diff; both sides of a side-by-side diff work. Notes collect below the editor. "Send to agent" pastes them all into the agent's prompt with the file, lines and code they are about. Read it there, then press Enter yourself. The app will not paste while the agent is waiting for an answer. A note follows its code as the file changes and says "Code changed" when that code is gone. Unsent notes are kept until you close the session or the app, which warns first.
+
 **Closing a session** in a worktree the app created offers three choices: keep the worktree, commit everything and remove it, or discard and remove it. The app lists what would be lost first. It never deletes a branch.
 
 **After a restart** each tab offers to pick up its conversation or start fresh, and the overview has "Resume all". While a tab's agent is not running, its banner can also switch the tab to another agent.
