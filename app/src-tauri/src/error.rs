@@ -2,6 +2,7 @@ use orchestrator_core::dropped::UnsafeName;
 use orchestrator_core::files::FileError;
 use orchestrator_core::git::GitError;
 use orchestrator_core::review::ReviewError;
+use orchestrator_core::search::SearchError;
 use orchestrator_core::state::StateError;
 use orchestrator_core::terminal::TerminalError;
 use orchestrator_core::worktrees::WorktreeError;
@@ -121,6 +122,16 @@ impl From<ReviewError> for AppError {
             ReviewError::NoNotes | ReviewError::EmptyComment => ErrorKind::InvalidArgument,
             ReviewError::NotRunning => ErrorKind::TerminalExited,
             ReviewError::Starting | ReviewError::WaitingForUser => ErrorKind::Conflict,
+        };
+        from(kind, &error)
+    }
+}
+
+impl From<SearchError> for AppError {
+    fn from(error: SearchError) -> Self {
+        let kind = match &error {
+            SearchError::InvalidPattern(_) => ErrorKind::InvalidArgument,
+            SearchError::Cancelled => ErrorKind::Conflict,
         };
         from(kind, &error)
     }

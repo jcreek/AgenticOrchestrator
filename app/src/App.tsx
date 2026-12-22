@@ -17,10 +17,12 @@ import {
 } from "./bindings";
 import { CloseSessionDialog } from "./dialogs/CloseSessionDialog";
 import { NewSessionDialog } from "./dialogs/NewSessionDialog";
+import { PaletteDialog } from "./dialogs/PaletteDialog";
 import { QuitDialog } from "./dialogs/QuitDialog";
 import { Toasts } from "./notifications/Toasts";
 import { Empty } from "./overview/Empty";
 import { Overview } from "./overview/Overview";
+import type { FileRequest } from "./ide/IdePane";
 import { SessionView } from "./session/SessionView";
 import { SessionCounts, StatusBar } from "./shell/StatusBar";
 import { WarningIcon } from "./shell/StatusIcon";
@@ -38,19 +40,19 @@ import type { ClaudeLaunch, SessionTab, Workspace } from "./state/model";
 import { AGENTS, canResume } from "./state/agents";
 import { cycle, groupTabs, moveTab, nextNeedingYou } from "./state/order";
 import { groupFolder } from "./state/paths";
-import { matchShortcut, type Shortcut } from "./state/shortcuts";
+import { matchShortcut, paletteLabel, type Shortcut } from "./state/shortcuts";
 import { presentMissingFolder, presentStatus } from "./state/status";
 import { batchReducer, initialBatch, stickyToasts } from "./state/toasts";
 import "./App.css";
 
 const UPDATE_CHECK_MS = 6 * 60 * 60_000;
 const SNOOZE_MS = 10 * 60_000;
-const SESSION_HINTS = shortcutHints("Ctrl+J next needing you · Ctrl+1–9 tab · Ctrl+0 overview · Ctrl+\\ layout");
+const SESSION_HINTS = shortcutHints("Ctrl+J next needing you · Ctrl+1–9 tab · Ctrl+0 overview · Ctrl+\\ layout") + ` · ${paletteLabel()} go to`;
 const OVERVIEW_HINTS = shortcutHints("Arrows move · Enter open tab · Ctrl+J next needing you · Ctrl+1–9 tab · Ctrl+W close session · Ctrl+N new");
 const NO_SHELLS: TerminalInfo_Serialize[] = [];
 
 type Boot = { state: "loading" } | { state: "ready" } | { state: "failed"; unreadable: boolean; message: string };
-type DialogState = null | { type: "new" } | { type: "close"; id: string } | { type: "quit" } | { type: "settings" };
+type DialogState = null | { type: "new" } | { type: "close"; id: string } | { type: "quit" } | { type: "settings" } | { type: "palette" };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -74,6 +76,7 @@ export default function App() {
   const [snoozed, setSnoozed] = useState<Record<string, number>>({});
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const [unsentNotes, setUnsentNotes] = useState<Record<string, number>>({});
+  const [fileRequest, setFileRequest] = useState<FileRequest | null>(null);
   const now = useNow();
   const focused = useWindowFocus();
   const pageVisible = usePageVisible();
@@ -342,6 +345,12 @@ export default function App() {
     );
   }, []);
 
+  const openFileIn = (id: string, path: string) => {
+    const layout = layouts[id] ?? loadLayout(id, defaultMode);
+    if (layout.mode === "terminal") setLayout(id, { ...layout, mode: "both" });
+    setFileRequest({ workspaceId: id, path });
+  };
+
   const jumpId = nextNeedingYou(
     ordered.map((tab) => ({ id: tab.id, kind: tab.presentation.kind, needsYou: tab.presentation.needsYou })),
     activeId,
@@ -377,6 +386,9 @@ export default function App() {
           const layout = layouts[activeId] ?? loadLayout(activeId, defaultMode);
           setLayout(activeId, { ...layout, mode: nextMode(layout.mode) });
         }
+        return;
+      case "palette":
+        setDialog({ type: "palette" });
         return;
       case "cycleTab": {
         const positions = [null, ...ordered.map((tab) => tab.id)];
@@ -519,6 +531,7 @@ export default function App() {
             initialShells={initialShells[tab.id] ?? NO_SHELLS}
             layout={layouts[tab.id] ?? loadLayout(tab.id, defaultMode)}
             visible={tab.id === activeId}
+            fileRequest={fileRequest?.workspaceId === tab.id ? fileRequest : null}
             onLayout={setLayout}
             onStart={startAgent}
             onChangeAgent={changeAgent}
@@ -602,6 +615,15 @@ export default function App() {
           guard={guardRef.current ?? { running: 0, unsaved: 0, notes: 0 }}
           onQuit={() => void quitController.approve()}
           onCancel={() => quitController.cancel()}
+        />
+      )}
+      {dialog?.type === "palette" && (
+        <PaletteDialog
+          sessions={ordered}
+          current={activeTab ?? null}
+          onSession={select}
+          onFile={(path) => activeId && openFileIn(activeId, path)}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.type === "settings" && (

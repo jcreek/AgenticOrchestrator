@@ -95,3 +95,10 @@ describe("terminalFind", () => {
     expect(terminalFind({ ...f, ctrlKey: true }, "other")).toBe(false);
   });
 });
+
+it("opens the palette with Cmd+P on macOS and Ctrl+Shift+P elsewhere, also in a terminal", () => {
+  expect(matchShortcut(cmd("p"), true, "macos")).toEqual({ type: "palette" });
+  expect(matchShortcut(key("P", "KeyP", { shiftKey: true }), true, "other")).toEqual({ type: "palette" });
+  expect(matchShortcut(key("p", "KeyP"), true, "other")).toBeNull();
+  expect(matchShortcut(key("p", "KeyP"), true, "macos")).toBeNull();
+});

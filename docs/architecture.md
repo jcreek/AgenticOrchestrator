@@ -134,6 +134,7 @@ The formats were last checked on 2026-12-22 with Claude Code 2.1.355, Codex 0.17
 
 - Every file path from the UI is a workspace id plus a relative path. Core resolves it, follows links, and refuses anything outside the workspace folder or inside `.git`.
 - Saves carry the version token from the last read. If the file changed on disk, the save is refused and the UI asks the user what to do.
+- `search.rs` lists files for the palette. It respects `.gitignore`, skips `.git` and does not follow links, so it cannot leave the workspace. The front end ranks them (`palette.ts`).
 - Git runs through the git CLI with argument arrays, never a shell string. User-supplied paths and refs are passed so they cannot be read as options.
 - Worktrees are created beside the repo in `<repo>.worktrees\<branch>`. Removal is offered only for worktrees the app created. It lists what would be lost, removes only if that list is unchanged when the user confirms, never deletes a branch, and refuses worktrees that contain submodules or another worktree.
 

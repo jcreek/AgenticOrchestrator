@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { type AppError, commands } from "../bindings";
 import { useSettings } from "../state/settings";
 import { DiffView } from "./DiffView";
-import { EditView } from "./EditView";
+import { type EditTarget, EditView } from "./EditView";
 import { toAppError } from "./errors";
 import { useMonaco } from "./hooks";
 import { Message } from "./parts";
@@ -18,6 +18,8 @@ export interface OpenFile {
   view: ViewMode;
   /** Lines to scroll to in the diff. */
   reveal?: Marker;
+  /** Where to go in the editor. A new object goes there again. */
+  target?: EditTarget;
 }
 
 export function EditorPanel({ workspaceId, open, row, base, visible, review, footer, onView, onDirty, onSaved }: {
@@ -111,6 +113,7 @@ export function EditorPanel({ workspaceId, open, row, base, visible, review, foo
         workspaceId={workspaceId}
         path={open.path}
         visible={visible}
+        target={open.target ?? null}
         onDirty={reportDirty}
         onCursorLine={onCursorLine}
         onSaved={onSaved}

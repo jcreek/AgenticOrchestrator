@@ -5,7 +5,6 @@ import { FileTree } from "./FileTree";
 import { useVisible } from "./hooks";
 import { type ChangeRow, formatCounts, rowFor, totals } from "./status";
 import { ReviewPanel } from "./ReviewPanel";
-import type { Marker } from "./diffNotes";
 import { useChanges } from "./useChanges";
 import { useReviewNotes } from "./useReviewNotes";
 import "./ide.css";
@@ -15,11 +14,18 @@ export interface IdePaneProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** Receives how many review notes have not been sent. */
   onUnsentNotes?: (count: number) => void;
+  /** A file to open; each new object opens its file once. */
+  request?: FileRequest | null;
+}
+
+export interface FileRequest {
+  workspaceId: string;
+  path: string;
 }
 
 type Tab = "changes" | "files";
 
-export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes }: IdePaneProps) {
+export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = null }: IdePaneProps) {
   const dirtyChange = useRef(onDirtyChange);
   dirtyChange.current = onDirtyChange;
   const rootRef = useRef<HTMLElement>(null);
@@ -37,14 +43,21 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes }: IdePanePr
   const unsent = review.notes.length + (review.draft ? 1 : 0);
   useEffect(() => unsentNotes.current?.(unsent), [unsent]);
 
-  const openFile = (path: string, view: ViewMode, reveal?: Marker) => {
+  const openFile = (path: string, view: ViewMode, { reveal, target }: Pick<OpenFile, "reveal" | "target"> = {}) => {
     if (open?.path === path && open.view === view) {
-      if (reveal) setOpen({ path, view, reveal });
+      if (reveal || target) setOpen({ path, view, reveal, target });
       return;
     }
     if (dirty.current && !window.confirm("Discard unsaved changes?")) return;
-    setOpen({ path, view, reveal });
+    setOpen({ path, view, reveal, target });
   };
+
+  const requested = useRef<FileRequest | null>(null);
+  useEffect(() => {
+    if (!request || requested.current === request) return;
+    requested.current = request;
+    openFile(request.path, "edit", { target: { line: null, focus: true } });
+  });
 
   const firstRow = changes.rows[0];
   useEffect(() => {
@@ -121,7 +134,7 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes }: IdePanePr
         base={changes.mode === "branch" ? changes.base : null}
         visible={visible}
         review={review}
-        footer={<ReviewPanel review={review} onOpen={({ path, side, startLine, endLine }) => openFile(path, "diff", { side, startLine, endLine })} />}
+        footer={<ReviewPanel review={review} onOpen={({ path, side, startLine, endLine }) => openFile(path, "diff", { reveal: { side, startLine, endLine } })} />}
         onView={(view) => open && openFile(open.path, view)}
         onDirty={onDirty}
         onSaved={onSaved}

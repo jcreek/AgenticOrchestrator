@@ -154,6 +154,11 @@ unit test does not count as a smoke pass.
 - [ ] [Sending a note pastes it into Claude's prompt](../features/review.feature#L27)
 - [ ] [Closing a session with unsent notes warns](../features/review.feature#L37)
 
+**search.feature**
+
+- [ ] [Going to a file by name](../features/search.feature#L12)
+- [ ] [Going to a session by name](../features/search.feature#L18)
+
 **sessions.feature**
 
 - [ ] [Starting a session in a repository folder](../features/sessions.feature#L6)

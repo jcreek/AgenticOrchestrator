@@ -9,7 +9,7 @@ use tempfile::NamedTempFile;
 
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
-const GIT_DIR_NAME: &str = ".git";
+pub(crate) const GIT_DIR_NAME: &str = ".git";
 
 #[cfg(windows)]
 const RESERVED_NAMES: [&str; 30] = [

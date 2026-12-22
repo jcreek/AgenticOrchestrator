@@ -7,6 +7,7 @@ export type Shortcut =
   | { type: "newSession" }
   | { type: "closeSession" }
   | { type: "cycleLayout" }
+  | { type: "palette" }
   | { type: "cycleTab"; step: 1 | -1 };
 
 export interface KeyLike {
@@ -22,7 +23,10 @@ export interface KeyLike {
 export function matchShortcut(event: KeyLike, inTerminal = false, target: Platform = platform): Shortcut | null {
   if (event.altKey) return null;
   if (event.key === "Tab" && event.ctrlKey && !event.metaKey) return { type: "cycleTab", step: event.shiftKey ? -1 : 1 };
-  if (!primaryModifier(event, target) || event.shiftKey) return null;
+  if (!primaryModifier(event, target)) return null;
+  // Ctrl+P is "previous command" in shells, so other platforms add Shift.
+  if (event.key.toLowerCase() === "p" && event.shiftKey === (target !== "macos")) return { type: "palette" };
+  if (event.shiftKey) return null;
   const digit = /^Digit(\d)$/.exec(event.code)?.[1] ?? (/^\d$/.test(event.key) ? event.key : null);
   if (digit === "0") return { type: "overview" };
   if (digit) return { type: "tab", index: Number(digit) - 1 };
@@ -55,6 +59,10 @@ export function submitShortcut(event: KeyLike, target: Platform = platform): boo
 
 export function shortcutLabel(key: string, target: Platform = platform): string {
   return `${target === "macos" && key !== "Tab" && key !== "Shift+Tab" ? "Cmd" : "Ctrl"}+${key}`;
+}
+
+export function paletteLabel(target: Platform = platform): string {
+  return target === "macos" ? "Cmd+P" : "Ctrl+Shift+P";
 }
 
 export function shortcutHints(text: string, target: Platform = platform): string {

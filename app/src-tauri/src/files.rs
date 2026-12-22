@@ -1,8 +1,13 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
 use orchestrator_core::files::{self, DirEntry, FileContent};
+use orchestrator_core::search::{self, FileList, TextQuery, TextResults};
 use tauri::AppHandle;
 
 use crate::error::AppResult;
-use crate::state::{CtxExt, blocking};
+use crate::state::{CtxExt, blocking, lock};
 
 #[tauri::command]
 #[specta::specta]
@@ -40,4 +45,32 @@ pub async fn write_file(
 pub async fn file_version(app: AppHandle, workspace_id: String, rel_path: String) -> AppResult<Option<String>> {
     let root = app.state_ctx().root(&workspace_id)?;
     blocking(move || Ok(files::file_version(&root, &rel_path)?)).await
+}
+
+/// The number of the latest text search in each workspace; a search stops when a newer one starts.
+#[derive(Default)]
+pub struct Searches(Mutex<HashMap<String, Arc<AtomicU64>>>);
+
+impl Searches {
+    fn latest(&self, workspace_id: &str) -> Arc<AtomicU64> {
+        Arc::clone(lock(&self.0).entry(workspace_id.to_owned()).or_default())
+    }
+}
+
+/// Every file in the workspace that git does not ignore.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_files(app: AppHandle, workspace_id: String) -> AppResult<FileList> {
+    let root = app.state_ctx().root(&workspace_id)?;
+    blocking(move || Ok(search::list_files(&root))).await
+}
+
+/// Lines matching the query. Fails with `conflict` when a newer search in the workspace replaces it.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_text(app: AppHandle, workspace_id: String, query: TextQuery) -> AppResult<TextResults> {
+    let root = app.state_ctx().root(&workspace_id)?;
+    let latest = app.state_ctx().searches.latest(&workspace_id);
+    let number = latest.fetch_add(1, Ordering::Relaxed) + 1;
+    blocking(move || Ok(search::search_text(&root, &query, || latest.load(Ordering::Relaxed) != number)?)).await
 }

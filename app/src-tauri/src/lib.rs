@@ -60,6 +60,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             files::read_file,
             files::write_file,
             files::file_version,
+            files::list_files,
+            files::search_text,
             worktrees::create_worktree,
             worktrees::worktree_removal_blockers,
             worktrees::remove_worktree,

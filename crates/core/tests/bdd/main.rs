@@ -3,6 +3,7 @@
 mod agents;
 mod changes;
 mod review;
+mod search;
 mod sessions;
 mod state;
 mod status;
@@ -54,6 +55,8 @@ pub struct CoreWorld {
     usage: Option<AgentUsage>,
     review_notes: Vec<ReviewNote>,
     prompt: Option<String>,
+    /// What the last search found.
+    found: Vec<String>,
 }
 
 impl fmt::Debug for CoreWorld {
@@ -89,6 +92,7 @@ impl CoreWorld {
             usage: None,
             review_notes: Vec::new(),
             prompt: None,
+            found: Vec::new(),
         }
     }
 

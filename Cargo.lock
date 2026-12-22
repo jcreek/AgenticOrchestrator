@@ -3109,6 +3109,7 @@ dependencies = [
  "libc",
  "notify",
  "portable-pty",
+ "regex",
  "serde",
  "serde_json",
  "specta",

@@ -77,6 +77,10 @@ export const commands = {
 	writeFile: (workspaceId: string, relPath: string, text: string, expectedVersion: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("write_file", { workspaceId, relPath, text, expectedVersion }, options),
 	/**  `None` when the file does not exist. */
 	fileVersion: (workspaceId: string, relPath: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("file_version", { workspaceId, relPath }, options),
+	/**  Every file in the workspace that git does not ignore. */
+	listFiles: (workspaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<FileList>("list_files", { workspaceId }, options),
+	/**  Lines matching the query. Fails with `conflict` when a newer search in the workspace replaces it. */
+	searchText: (workspaceId: string, query: TextQuery, options?: InvokeOptions) => __TAURI_INVOKE<TextResults>("search_text", { workspaceId, query }, options),
 	/**  Creates a worktree (new branch from `base`, or an existing branch) and adds it as a workspace. */
 	createWorktree: (repo: RepoRef, branch: string, base: string | null, agent: Agent | null, options?: InvokeOptions) => __TAURI_INVOKE<CreatedWorkspace_Serialize>("create_worktree", { repo, branch, base, agent }, options),
 	/**  Work that removing this worktree would lose; empty when it is safe to remove. */
@@ -260,6 +264,12 @@ export type FileContent = {
 
 export type FileKind = "added" | "modified" | "deleted" | "renamed" | "untracked" | "conflicted";
 
+export type FileList = {
+	paths: string[],
+	/**  The folder has more files than are listed. */
+	truncated: boolean,
+};
+
 export type FontWeight = "normal" | "medium" | "semiBold";
 
 export type LayoutMode = "terminal" | "both" | "ide";
@@ -418,6 +428,27 @@ export type TerminalInfo_Serialize = {
 export type TerminalKind = 
 /**  The tab's agent: Claude Code, Codex or Hermes. Named for the only agent there once was. */
 "claude" | "shell";
+
+/**  One line that matches. Only its first match is marked. */
+export type TextMatch = {
+	path: string,
+	line: number,
+	before: string,
+	matched: string,
+	after: string,
+};
+
+export type TextQuery = {
+	text: string,
+	matchCase: boolean,
+	regex: boolean,
+};
+
+export type TextResults = {
+	matches: TextMatch[],
+	/**  More lines match than are listed. */
+	truncated: boolean,
+};
 
 export type Theme = "system" | "light" | "dark" | 
 /**  Dark, with a near-black terminal and editor. */

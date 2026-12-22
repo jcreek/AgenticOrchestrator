@@ -71,6 +71,7 @@ When a session needs you and the window is in the background, the app requests a
 | `Ctrl+N` | New session |
 | `Ctrl+W` | Close session (outside a terminal; inside one it goes to the shell) |
 | `Ctrl+\` | Cycle the layout: terminal, both, IDE |
+| `Ctrl+Shift+P` (macOS `Cmd+P`) | Go to a session by name or branch, those needing you first, or to a file in the current session |
 | `Shift+Enter` | New line in Claude Code's prompt |
 | `Ctrl+Shift+F` (macOS `Cmd+F`) | Find in the terminal's output |
 

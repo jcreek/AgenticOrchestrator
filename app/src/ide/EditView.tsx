@@ -10,11 +10,18 @@ import { languageFor } from "./view";
 
 const VERSION_POLL_MS = 2000;
 
-export function EditView({ m, workspaceId, path, visible, onDirty, onCursorLine, onSaved, onOpenInVscode }: {
+export interface EditTarget {
+  /** Null keeps the place the editor is at. */
+  line: number | null;
+  focus: boolean;
+}
+
+export function EditView({ m, workspaceId, path, visible, target, onDirty, onCursorLine, onSaved, onOpenInVscode }: {
   m: MonacoModule;
   workspaceId: string;
   path: string;
   visible: boolean;
+  target: EditTarget | null;
   onDirty: (dirty: boolean) => void;
   onCursorLine: (line: number) => void;
   onSaved: () => void;
@@ -109,6 +116,18 @@ export function EditView({ m, workspaceId, path, visible, onDirty, onCursorLine,
   useEffect(() => {
     editorRef.current?.updateOptions({ fontSize, lineHeight });
   }, [fontSize, lineHeight, m, path, load]);
+
+  const reached = useRef<EditTarget | null>(null);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (doc.phase !== "ready" || !editor || !target || reached.current === target) return;
+    reached.current = target;
+    if (target.line !== null) {
+      editor.setPosition({ lineNumber: target.line, column: 1 });
+      editor.revealLineInCenter(target.line);
+    }
+    if (target.focus) editor.focus();
+  }, [doc.phase, target]);
 
   const pollVersion = useCallback(async () => {
     if (docRef.current.phase !== "ready") return;
