@@ -6,6 +6,7 @@ mod sessions;
 mod state;
 mod status;
 mod terminals;
+mod usage;
 mod worktrees;
 
 use std::collections::HashMap;
@@ -19,6 +20,7 @@ use std::sync::OnceLock;
 use cucumber::World;
 use orchestrator_core::state::AppState;
 use orchestrator_core::status::SessionStatus;
+use orchestrator_core::usage::AgentUsage;
 use orchestrator_core::worktrees::Blocker;
 use tempfile::TempDir;
 
@@ -47,6 +49,7 @@ pub struct CoreWorld {
     terminal: Option<terminals::Rig>,
     /// Program and arguments of the last agent launch.
     launched: Option<(String, Vec<String>)>,
+    usage: Option<AgentUsage>,
 }
 
 impl fmt::Debug for CoreWorld {
@@ -79,6 +82,7 @@ impl CoreWorld {
             outside: None,
             terminal: None,
             launched: None,
+            usage: None,
         }
     }
 

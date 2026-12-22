@@ -12,7 +12,7 @@ use crate::CoreWorld;
 
 const SESSION_ID: &str = "0b8d7b2e-5c1f-4a8e-9f61-2b7f4c3d9e10";
 
-fn agent(name: &str) -> Agent {
+pub fn agent(name: &str) -> Agent {
     match name {
         "Claude Code" => Agent::Claude,
         "Codex" => Agent::Codex,

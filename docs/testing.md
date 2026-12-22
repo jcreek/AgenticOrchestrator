@@ -56,6 +56,8 @@ Steps control it in the user's words: "When Claude in "alpha" asks for permissio
 
 The shape was last checked against the real CLI by hand on 2026-11-16, with Claude Code 2.1.326: interactive entries had `cwd`, `kind`, `name`, `pid`, `sessionId`, `startedAt` and `status`. No session was waiting at the time, so `waitingFor` was not seen live; its form comes from the fixture in `crates/core/src/status.rs`. To check again, run `claude agents --json` while a session waits for permission and compare.
 
+Run as `claude -p /usage …`, it prints fixed plan limits. `crates/claude-stub` also builds a stub `codex.exe`, which answers only the usage request of `codex app-server`, so the suite never asks a real provider for usage. Hermes does not run on Windows.
+
 `crates/claude-stub` also builds `ao-proc.exe`, which lists every process with its parent, start time and whether it is still running, so the run can find what the app started and tell it from a later process that reused its id.
 
 ## Isolation
@@ -177,6 +179,10 @@ unit test does not count as a smoke pass.
 - [ ] [Ctrl+W in a terminal goes to the program, not to the app](../features/terminals.feature#L54)
 - [ ] [Ctrl+W outside a terminal asks to close the session](../features/terminals.feature#L61)
 
+**usage.feature**
+
+- [ ] [Seeing the limits of each agent](../features/usage.feature#L69)
+
 **worktrees.feature**
 
 - [ ] [Closing a session and discarding its worktree](../features/worktrees.feature#L127)
@@ -196,6 +202,7 @@ unit test does not count as a smoke pass.
 - [ ] Scrollbars and tab overflow remain usable; the tab strip has no visible scrollbar. Check system and custom terminal fonts.
 - [ ] With the app unfocused, trigger permission/input/finished states through the stub; verify notifications and attention behaviour with macOS notifications enabled, and usable behaviour when permission is denied.
 - [ ] Agents: start one tab each with Claude Code, Codex and Hermes, with and without a starting prompt, and check the right program runs. In a background Codex or Hermes tab, sustained output shows Working, then Finished after about 3 s of quiet. Switching tabs, resizing the window and typing must not flip an idle Codex or Hermes tab to Working, and an idle agent's own animation must not keep it Working. Stop each tab: Codex offers "Continue latest session", Hermes and Claude Code offer "Resume conversation" and land in the same conversation. "Pick a session…" on a Codex tab lists only that folder's Codex sessions. Switch a stopped tab's agent from the banner, start it fresh, and check that state saved by 0.3.3 opens with every tab as Claude Code.
+- [ ] Plan usage: the status bar figures match `/usage` in Claude Code and `/status` in Codex. The details open above the status bar, close on Escape (focus returns to the button) and on an outside click, and Refresh works. Check light, dark and Black themes and the narrowest window. An agent that cannot report shows a dash and its reason without affecting the others. With the network off, Refresh marks the figures `(old)`.
 - [ ] New-worktree previews use `/` with default and custom roots, including a root-directory override. Windows path preview unit tests remain green.
 
 ### Validation record — 2026-11-17

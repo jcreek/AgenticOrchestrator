@@ -93,6 +93,12 @@ For Codex and Hermes, the app reads status from the terminal: output that keeps 
 
 Hermes is never resumed with its plain `--continue`, because that picks the latest Hermes session from any project.
 
+## Plan usage
+
+The status bar shows how much of each installed agent's plan limits is used, e.g. `Claude 85% · Codex 34%`. Each figure is the limit closest to stopping that agent; it turns amber from 80% and red from 95%. A red `!` means a limit on only some models is nearly used up, and `(old)` means the last refresh failed. Select it for every limit, when each resets, and Refresh.
+
+The figures come from the agents' own command lines at startup, every five minutes while the window is visible, and on Refresh. Asking uses no tokens. Hermes reports the limits of the provider it is set to use, including a `--provider` or `--profile` in its extra arguments in Settings, so with an Anthropic or ChatGPT login they are the same limits as Claude Code's or Codex's. Extra arguments for Claude Code and Codex are not applied; the details say so when they could change the account. A dash means there is no current figure: the limit has just reset, or the agent has nothing to report. The details say which.
+
 ## Settings and data
 
 State is stored in `%LOCALAPPDATA%\AgenticOrchestrator\state.json`: the workspace list, each tab's agent and session ids, and settings. State uses `~/Library/Application Support/AgenticOrchestrator/state.json` on macOS and `$XDG_DATA_HOME/AgenticOrchestrator/state.json` (falling back to `~/.local/share`) on Linux. Set `AGENTIC_ORCHESTRATOR_STATE_DIR` to an absolute directory to isolate state on any platform. Use Settings for the available options; edit other settings in the file while the app is closed.
@@ -130,6 +136,7 @@ To copy untracked files such as `.env` into new worktrees, list them one per lin
 | A tab stays on "Check terminal" | Claude Code is waiting at a prompt the app cannot see, usually the folder trust prompt. Answer it in the terminal. |
 | Tabs show "Status unknown" | `claude agents --json` failed or timed out. This affects Claude Code tabs only. The terminals still work; status returns when the command does. |
 | A Codex or Hermes tab shows Finished while the agent is still thinking | The agent printed nothing for about three seconds. The tab returns to Working when output resumes. |
+| Usage shows a dash for an agent | Select it to see why. Limits are reported only for a Claude or ChatGPT plan login, not an API key, and Hermes needs a provider that reports usage. Updating the agent can help. |
 | The app says the state file cannot be read | `state.json` is damaged. The app will not overwrite it. Fix or delete the file while the app is closed. |
 
 ## More

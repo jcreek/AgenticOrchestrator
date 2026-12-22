@@ -16,6 +16,7 @@ flowchart LR
   subgraph Core["orchestrator-core (crates/core)"]
     T["terminal"]
     S["status"]
+    U["usage"]
     F["files"]
     G["git"]
     W["worktrees"]
@@ -32,6 +33,7 @@ flowchart LR
   G --> GitCli["git CLI"]
   W --> GitCli
   Poll --> ClaudeCli["claude agents --json"]
+  U --> UsageCli["claude, codex, hermes usage queries"]
   St --> Json["state.json"]
 ```
 
@@ -97,6 +99,22 @@ For Codex and Hermes, the terminal records three times, all taken at the PTY rea
 | process exited | Exited, or Crashed for a non-zero exit code |
 
 These tabs never show Needs permission or Waiting for input: an approval prompt looks like a finished turn.
+
+## Plan usage
+
+`agent_usage` asks one agent for its plan limits by running its CLI. The front end (`useUsage.ts`) asks all of them at launch, every five minutes while the page is visible, once when a limit resets, and on Refresh; `usagePoller.ts` holds those rules. The app never reads an agent's credentials or calls its provider.
+
+| Agent | Query | Notes |
+|---|---|---|
+| Claude Code | `claude -p /usage --output-format json --no-session-persistence --safe-mode --setting-sources user --tools ""` | A local command: no model turn and no cost. If a reply reports a model turn, automatic checks of Claude Code stop until the app restarts. That it works with `-p` is undocumented, and the limits are lines of prose in `result`. |
+| Codex | `codex -c features.plugins=false app-server`, then `account/rateLimits/read` as JSON lines on stdin | Marked experimental by Codex. Plugins are off because their downloads can outlive the query. stdin stays open until the reply, which arrives among notifications. |
+| Hermes | `hermes usage --json` | Limits of the configured provider. `--provider` and `--profile` are copied from the user's extra arguments; nothing else is, as those can hold an API key. Exits 1, with the reason on stderr, when there are none. |
+
+The queries run in `usage-check`, an empty folder beside the state file. Claude Code obeys the settings of the folder it runs in, even in safe mode, and those can name commands to run. A shared folder such as the system's temporary one would let another user plant them, so there is no fallback: if the folder cannot be created, usage is unavailable.
+
+`usage.rs` reports anything it does not recognise as unavailable, never as a guessed figure. After a failed refresh the UI keeps the last figures for up to 30 minutes, marked with their age. Limits past their reset are not shown as figures; Claude Code gives its reset times only as text, so its limits stay until the next refresh. Changing an agent's extra arguments discards every figure, including replies still on their way. `cli.rs` runs these queries and `claude agents --json`: it enforces a timeout and ends everything the tool started.
+
+The formats were last checked on 2026-12-22 with Claude Code 2.1.355, Codex 0.179.0 and Hermes 1.0.7.
 
 ## Files and git
 

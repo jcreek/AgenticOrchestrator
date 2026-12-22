@@ -10,6 +10,10 @@ Terminals and the editor run in WebView2, so typing and scrolling are as fast as
 
 ## Scheduling rules
 
+### Plan usage
+
+- One short CLI run per installed agent at launch and every 5 minutes while the page is visible, plus Refresh. Each took 1 to 1.5 s on an Apple Silicon Mac. They run side by side, and an agent still being asked is not asked again.
+
 ### Status poller (backend)
 
 - Polls every 1.5 s while any session is starting or working, and for 6 s after a wake.

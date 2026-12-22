@@ -6,6 +6,7 @@ mod quit;
 mod state;
 mod status;
 mod terminals;
+mod usage;
 mod worktrees;
 
 use tauri::{Manager, RunEvent};
@@ -65,6 +66,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             misc::check_tools,
             misc::detect_nerd_font,
             misc::check_for_update,
+            usage::agent_usage,
         ])
         .events(collect_events![
             status::StatusChanged,

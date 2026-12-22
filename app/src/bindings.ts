@@ -93,6 +93,8 @@ export const commands = {
 	detectNerdFont: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("detect_nerd_font", undefined, options),
 	/**  The newer release on GitHub, or `None` when this is the latest or the check fails. */
 	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<Update | null>("check_for_update", undefined, options),
+	/**  How much of the agent's plan limits is used. Runs the agent's CLI, so it can take several seconds. */
+	agentUsage: (agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<AgentUsage_Serialize>("agent_usage", { agent }, options),
 };
 
 /** Events */
@@ -107,6 +109,24 @@ export const KILLED_EXIT_CODE = 1263094860 as const;
 
 /* Types */
 export type Agent = "claude" | "codex" | "hermes";
+
+export type AgentUsage = AgentUsage_Serialize | AgentUsage_Deserialize;
+
+export type AgentUsage_Deserialize = { state: "notInstalled" } | { state: "available"; plan?: string | null; 
+/**  The provider the limits belong to, for agents that can use several. */
+provider?: string | null; windows: UsageWindow_Deserialize[]; 
+/**  Limits that are not a percentage, such as remaining credits, in the agent's words. */
+notes: string[] } | { state: "unavailable"; reason: string; 
+/**  Asking used a model turn, so it must not be repeated unless the user asks. */
+costly: boolean };
+
+export type AgentUsage_Serialize = { state: "notInstalled" } | { state: "available"; plan: string | null; 
+/**  The provider the limits belong to, for agents that can use several. */
+provider: string | null; windows: UsageWindow_Serialize[]; 
+/**  Limits that are not a percentage, such as remaining credits, in the agent's words. */
+notes: string[] } | { state: "unavailable"; reason: string; 
+/**  Asking used a model turn, so it must not be repeated unless the user asks. */
+costly: boolean };
 
 /**  The one error shape the UI sees: a stable `kind` to branch on and a message to show. */
 export type AppError = {
@@ -250,6 +270,15 @@ export type RepoGroup = {
 /**  A repository named by an existing workspace or by a folder from `pickFolder`. */
 export type RepoRef = { kind: "workspace"; id: string } | { kind: "folder"; path: string };
 
+/**  When a window starts again, in the form the agent gives it. */
+export type Reset = 
+/**  Epoch seconds. */
+{ kind: "epoch"; value: number } | 
+/**  An ISO 8601 time. */
+{ kind: "iso"; value: string } | 
+/**  The agent's own wording, to be shown as it is. */
+{ kind: "text"; value: string };
+
 export type SessionStatus = "starting" | "working" | "needsPermission" | "needsInput" | "doneUnseen" | "idle" | "exited";
 
 export type Settings = Settings_Serialize | Settings_Deserialize;
@@ -388,6 +417,24 @@ export type ToolCheck = {
 export type Update = {
 	version: string,
 	url: string,
+};
+
+export type UsageWindow = UsageWindow_Serialize | UsageWindow_Deserialize;
+
+export type UsageWindow_Deserialize = {
+	label: string,
+	usedPercent: number,
+	resets?: Reset | null,
+	/**  Using it up stops the agent, rather than only one of its models. */
+	accountWide: boolean,
+};
+
+export type UsageWindow_Serialize = {
+	label: string,
+	usedPercent: number,
+	resets: Reset | null,
+	/**  Using it up stops the agent, rather than only one of its models. */
+	accountWide: boolean,
 };
 
 export type WhereToRun = "folder" | "worktree";

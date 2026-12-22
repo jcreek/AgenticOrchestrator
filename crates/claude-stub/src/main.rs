@@ -21,6 +21,7 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["agents", "--json"] => agents(&dir),
+        ["-p", "/usage", ..] => usage(),
         [flag @ ("--session-id" | "--resume"), id, ..] => interactive(&dir, flag, id),
         _ => {
             eprintln!("stub claude: unsupported arguments {args:?}");
@@ -64,6 +65,13 @@ fn agents(dir: &Path) {
         entries.push(entry);
     }
     println!("{}", Value::Array(entries));
+}
+
+/// Prints what `claude -p /usage --output-format json` prints for a signed-in plan.
+fn usage() {
+    let result = "Current session: 12% used · 1h of 5h · resets Dec 22 at 11pm (Europe/London)\n\
+                  Current week (all models): 85% used · day 5 of 7 · resets Dec 25 at 3am (Europe/London)";
+    println!("{}", json!({ "type": "result", "is_error": false, "result": result }));
 }
 
 /// Runs like an interactive session until its control file asks it to exit.

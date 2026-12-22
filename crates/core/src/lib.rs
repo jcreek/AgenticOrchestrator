@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod cli;
 pub mod environment;
 pub mod files;
 pub mod fonts;
@@ -7,6 +8,7 @@ pub mod state;
 pub mod status;
 pub mod terminal;
 pub mod update;
+pub mod usage;
 pub mod watch;
 pub mod worktrees;
 pub mod processes;

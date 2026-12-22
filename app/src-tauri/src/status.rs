@@ -1,13 +1,11 @@
 use std::collections::HashMap;
-use std::io::Read;
-use std::process::Stdio;
 use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use orchestrator_core::agent::Agent;
 use orchestrator_core::status::{self, AgentEntry, SessionStatus};
-use orchestrator_core::{git, terminal};
+use orchestrator_core::{cli, git};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, UserAttentionType};
 use tauri_plugin_notification::NotificationExt;
@@ -196,35 +194,16 @@ fn next_status(
 
 /// Runs `claude agents --json` with a timeout; `None` when it cannot be run or parsed.
 fn query_agents() -> Option<Vec<AgentEntry>> {
-    query_agents_with(orchestrator_core::environment::environment())
-}
-
-fn query_agents_with(env: &terminal::Environment) -> Option<Vec<AgentEntry>> {
-    let (mut child, tree) = terminal::ProcessTree::spawn(
-        git::hidden_command(terminal::resolve_program("claude", env))
-            .args(["agents", "--json"])
-            .env_clear().envs(env).stderr(Stdio::null())
-    ).ok()?;
-    let mut stdout = child.stdout.take()?;
-    let reader = thread::spawn(move || {
-        let mut json = String::new();
-        stdout.read_to_string(&mut json).map(|_| json)
-    });
-    let deadline = Instant::now() + CLI_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(exit)) if exit.success() => break,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
-            _ => {
-                drop(tree);
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-    drop(tree);
-    let json = reader.join().ok()?.ok()?;
-    status::parse_agents(&json).ok()
+    let query = cli::Query {
+        program: Agent::Claude.program(),
+        args: &["agents", "--json"],
+        env: orchestrator_core::environment::environment(),
+        folder: None,
+        input: None,
+        timeout: CLI_TIMEOUT,
+    };
+    let output = cli::run(&query, |_| false).filter(|output| output.success)?;
+    status::parse_agents(&output.stdout).ok()
 }
 
 fn alert(app: &AppHandle, ctx: &Ctx, alerts: &[(String, SessionStatus, Agent)]) {
@@ -326,68 +305,5 @@ mod tests {
             gap != SessionStatus::Exited && !status::newly_needs_user(gap, again),
             "running process shown as {gap:?}, then re-alerted as {again:?}"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn unix_agents_query_timeout_kills_descendants() {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = tempfile::tempdir().unwrap();
-        let script = folder.path().join("claude");
-        let child_file = folder.path().join("child");
-        std::fs::write(&script, "#!/bin/sh\nsleep 120 &\necho $! > \"$AO_TEST_CHILD\"\nwait\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let mut env = orchestrator_core::environment::environment().clone();
-        let mut paths = vec![folder.path().to_path_buf()];
-        paths.extend(std::env::split_paths(env.get(std::ffi::OsStr::new("PATH")).unwrap()));
-        env.insert("PATH".into(), std::env::join_paths(paths).unwrap());
-        env.insert("AO_TEST_CHILD".into(), child_file.as_os_str().to_owned());
-        let started = Instant::now();
-        assert!(query_agents_with(&env).is_none());
-        assert!(started.elapsed() < Duration::from_secs(7));
-        let pid = std::fs::read_to_string(child_file).unwrap().trim().parse::<u32>().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            if !orchestrator_core::processes::list().iter().any(|row| row["pid"] == pid && row["running"] == true) { break; }
-            assert!(Instant::now() < deadline, "query descendant survived");
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    /// npm layout: `claude.cmd` beside an extensionless sh script, and the real work in a grandchild.
-    #[cfg(windows)]
-    #[test]
-    fn timed_out_agents_query_leaves_no_process_behind() {
-        use std::process::Command;
-        let folder = tempfile::tempdir().expect("tempdir");
-        let orphan = format!("ao-orphan-{}.exe", std::process::id());
-        std::fs::copy(r"C:\Windows\System32\PING.EXE", folder.path().join(&orphan)).expect("copy ping");
-        std::fs::write(folder.path().join("claude"), "#!/bin/sh\nexit 1\n").expect("sh");
-        std::fs::write(
-            folder.path().join("claude.cmd"),
-            format!("@echo off\r\n\"%~dp0{orphan}\" -n 30 127.0.0.1\r\n"),
-        )
-        .expect("cmd");
-        let mut env = orchestrator_core::environment::environment().clone();
-        let key = env.keys().find(|name| name.eq_ignore_ascii_case("PATH")).cloned().unwrap_or_else(|| "PATH".into());
-        let mut path = folder.path().as_os_str().to_owned();
-        path.push(";");
-        path.push(env.get(&key).cloned().unwrap_or_default());
-        env.insert(key, path);
-
-        let started = Instant::now();
-        assert!(query_agents_with(&env).is_none());
-        let took = started.elapsed();
-        thread::sleep(Duration::from_millis(500));
-        let listing = Command::new(r"C:\Windows\System32\tasklist.exe")
-            .args(["/FI", &format!("IMAGENAME eq {orphan}"), "/NH"])
-            .output()
-            .expect("tasklist");
-        let survivors = String::from_utf8_lossy(&listing.stdout).contains(&orphan);
-        let _ = Command::new(r"C:\Windows\System32\taskkill.exe")
-            .args(["/F", "/IM", &orphan])
-            .output();
-        assert!(took < Duration::from_secs(7), "query took {took:?}");
-        assert!(!survivors, "{orphan} kept running (and holding the stdout pipe) after the query timed out");
     }
 }

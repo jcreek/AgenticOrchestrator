@@ -1,0 +1,105 @@
+.usage-button {
+  flex: none;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.usage-button:hover,
+.usage-button[aria-expanded="true"] {
+  background: var(--color-selected);
+  color: var(--color-text);
+}
+
+.usage-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.usage-warning {
+  color: var(--status-input);
+}
+
+.usage-critical {
+  color: var(--status-crashed);
+  font-weight: 600;
+}
+
+.usage-popover {
+  position: fixed;
+  z-index: 15;
+  width: 340px;
+  max-height: calc(100vh - var(--size-title-bar) - var(--size-status-bar) - 16px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-tab);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-toast);
+  color: var(--color-text);
+  white-space: normal;
+  outline: none;
+}
+
+.usage-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.usage-agent h2,
+.usage-agent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.usage-agent h2 {
+  color: var(--color-text-strong);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.usage-row,
+.usage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usage-footer {
+  padding: 8px 12px;
+}
+
+.usage-window {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.usage-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+}
+
+.usage-fill {
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.usage-fill-warning {
+  background: var(--status-input);
+}
+
+.usage-fill-critical {
+  background: var(--status-crashed);
+}

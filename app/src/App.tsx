@@ -25,10 +25,12 @@ import { SessionView } from "./session/SessionView";
 import { SessionCounts, StatusBar } from "./shell/StatusBar";
 import { WarningIcon } from "./shell/StatusIcon";
 import { TitleBar } from "./shell/TitleBar";
+import { UsageButton } from "./shell/UsageButton";
 import { errorKind, errorMessage } from "./state/errors";
 import { closeGuard } from "./state/closeGuard";
 import { useNow, usePageVisible, useWindowFocus } from "./state/hooks";
 import { useSummaries } from "./state/useSummaries";
+import { useUsage } from "./state/useUsage";
 import { DEFAULT_LAYOUT, forgetLayout, loadLayout, nextMode, saveLayout, type Layout, type LayoutMode } from "./state/layout";
 import { SettingsContext } from "./state/settings";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
@@ -74,6 +76,10 @@ export default function App() {
   const now = useNow();
   const focused = useWindowFocus();
   const pageVisible = usePageVisible();
+  const usage = useUsage(
+    pageVisible,
+    settings && JSON.stringify([settings.extraClaudeArgs, settings.extraCodexArgs, settings.extraHermesArgs]),
+  );
   const listSeq = useRef(0);
   const guardRef = useRef<ReturnType<typeof closeGuard>>(null);
   guardRef.current = closeGuard(statuses.workspaces, dirty);
@@ -430,6 +436,9 @@ export default function App() {
   const closing = dialog?.type === "close" ? byId.get(dialog.id) : undefined;
   const closingStatus = closing ? statuses.workspaces[closing.id] : undefined;
   const dialogOpen = dialog !== null && (dialog.type !== "close" || closing !== undefined);
+  const usageButton = (
+    <UsageButton board={usage.board} refreshing={usage.refreshing} now={now} inert={dialogOpen} onRefresh={usage.refresh} />
+  );
   const repoCount = groups.filter((group) => !group.key.startsWith("folder:")).length;
   const worktreeCount = ordered.filter((tab) => tab.summary?.kind === "worktree").length;
 
@@ -516,17 +525,17 @@ export default function App() {
         ))}
       </main>
       {activeId !== null ? (
-        <StatusBar hints={SESSION_HINTS}>
+        <StatusBar usage={usageButton} hints={SESSION_HINTS}>
           <SessionCounts
             counts={{ needYou, working: countOf("working"), finished: countOf("finished"), idle: countOf("idle") }}
           />
         </StatusBar>
       ) : workspaces.length === 0 ? (
-        <StatusBar hints={shortcutHints("Ctrl+N new session")}>
+        <StatusBar usage={usageButton} hints={shortcutHints("Ctrl+N new session")}>
           <span>0 sessions</span>
         </StatusBar>
       ) : (
-        <StatusBar hints={OVERVIEW_HINTS}>
+        <StatusBar usage={usageButton} hints={OVERVIEW_HINTS}>
           <span>{plural(repoCount, "repo", "repos")}</span>
           <span>{plural(worktreeCount, "worktree", "worktrees")}</span>
         </StatusBar>

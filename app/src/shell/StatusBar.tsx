@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
-export function StatusBar({ children, hints }: { children: ReactNode; hints: string }) {
+export function StatusBar({ children, usage, hints }: { children: ReactNode; usage: ReactNode; hints: string }) {
   return (
     <footer className="status-bar">
       {children}
+      {usage}
       <span className="status-bar-hints">{hints}</span>
     </footer>
   );
