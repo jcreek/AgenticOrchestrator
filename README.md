@@ -77,7 +77,7 @@ When a session needs you and the window is in the background, the app requests a
 
 **In a terminal**, hold `Ctrl` (macOS `Cmd`) and click a web address to open it in your browser; hovering shows where a link really goes. Drop files or images on a terminal to type their quoted paths. Nothing is sent until you press Enter.
 
-**The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list.
+**The IDE pane** lists changed files with a diff for each, against the last commit or against the branch point. Select "Edit file" to change a file and `Ctrl+S` to save. Stage files with the checkboxes, then commit and push from the box below the list. The Search tab finds text in the session's files, with match case and regular expressions; select a result to open the file at that line. It leaves out files git ignores, binary files and files over 5 MB, and shows the first 1,000 lines found.
 
 **Review notes** send feedback on a diff to the tab's agent. Hover a line and select the `+` in the margin, drag down the margin for several lines, or press `C` with the cursor in the diff; both sides of a side-by-side diff work. Notes collect below the editor. "Send to agent" pastes them all into the agent's prompt with the file, lines and code they are about. Read it there, then press Enter yourself. The app will not paste while the agent is waiting for an answer. A note follows its code as the file changes and says "Code changed" when that code is gone. Unsent notes are kept until you close the session or the app, which warns first.
 

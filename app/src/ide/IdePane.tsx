@@ -2,6 +2,7 @@ import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } f
 import { ChangesView } from "./ChangesView";
 import { EditorPanel, type OpenFile, type ViewMode } from "./EditorPanel";
 import { FileTree } from "./FileTree";
+import { SearchPanel } from "./SearchPanel";
 import { useVisible } from "./hooks";
 import { type ChangeRow, formatCounts, rowFor, totals } from "./status";
 import { ReviewPanel } from "./ReviewPanel";
@@ -23,7 +24,8 @@ export interface FileRequest {
   path: string;
 }
 
-type Tab = "changes" | "files";
+const TABS = ["changes", "files", "search"] as const;
+type Tab = (typeof TABS)[number];
 
 export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = null }: IdePaneProps) {
   const dirtyChange = useRef(onDirtyChange);
@@ -77,7 +79,8 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
   const onTabKey = (event: KeyboardEvent) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const next: Tab = tab === "changes" ? "files" : "changes";
+    const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
+    const next = TABS[(TABS.indexOf(tab) + step) % TABS.length];
     setTab(next);
     document.getElementById(`${ids}-${next}-tab`)?.focus();
   };
@@ -98,6 +101,9 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
             </TabButton>
             <TabButton id={ids} tab="files" current={tab} onSelect={setTab} onKeyDown={onTabKey}>
               Files
+            </TabButton>
+            <TabButton id={ids} tab="search" current={tab} onSelect={setTab} onKeyDown={onTabKey}>
+              Search
             </TabButton>
           </div>
           <span className="ide-spacer" />
@@ -124,6 +130,13 @@ export function IdePane({ workspaceId, onDirtyChange, onUnsentNotes, request = n
             refreshSignal={treeSignal}
             selectedPath={open?.path ?? null}
             onOpen={(path) => openFile(path, "edit")}
+          />
+        </div>
+        <div role="tabpanel" id={`${ids}-search-panel`} aria-labelledby={`${ids}-search-tab`} className="ide-panel" hidden={tab !== "search"}>
+          <SearchPanel
+            workspaceId={workspaceId}
+            active={visible && tab === "search"}
+            onOpen={(path, line) => openFile(path, "edit", { target: { line, focus: false } })}
           />
         </div>
       </div>

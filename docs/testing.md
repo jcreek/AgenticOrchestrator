@@ -156,8 +156,9 @@ unit test does not count as a smoke pass.
 
 **search.feature**
 
-- [ ] [Going to a file by name](../features/search.feature#L12)
-- [ ] [Going to a session by name](../features/search.feature#L18)
+- [ ] [Opening a search result at its line](../features/search.feature#L28)
+- [ ] [Going to a file by name](../features/search.feature#L37)
+- [ ] [Going to a session by name](../features/search.feature#L43)
 
 **sessions.feature**
 
